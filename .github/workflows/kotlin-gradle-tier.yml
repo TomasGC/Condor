@@ -63,7 +63,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
-      - uses: TomasGC/Condor/.github/actions/warm-gradle-wrapper@main
+      - uses: TomasGC/Condor/.github/actions/warm-gradle-wrapper@v2.0.0
       - uses: actions/setup-python@v5
         if: inputs.pre-test-command != ''
         with:
@@ -72,13 +72,13 @@ jobs:
         if: inputs.pre-test-command != ''
         run: ${{ inputs.pre-test-command }}
       - name: Apply the project settings
-        uses: TomasGC/Condor/.github/actions/apply-project-settings@main
+        uses: TomasGC/Condor/.github/actions/apply-project-settings@v2.0.0
         with:
           settings: ${{ inputs.project-settings }}
           job: ${{ inputs.job-name }}
       - name: Fetch the private fixtures
         if: inputs.fixtures-repo != ''
-        uses: TomasGC/Condor/.github/actions/fetch-fixtures@main
+        uses: TomasGC/Condor/.github/actions/fetch-fixtures@v2.0.0
         with:
           repository: ${{ inputs.fixtures-repo }}
           deploy-key: ${{ secrets.FIXTURES_DEPLOY_KEY }}
