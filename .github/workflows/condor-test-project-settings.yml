@@ -1,0 +1,102 @@
+name: Condor / Test Project Settings
+
+# The two project settings actions on real runners: a good file is read and applied on Linux and Windows, a missing
+# file gives nothing to apply, and a bad file fails the read.
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: condor-test-project-settings-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    name: Read and apply (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Copy the example project to the workspace
+        run: cp -r tests/fixtures/project-settings/good/.github/tools .github/tools
+      - id: read
+        uses: ./.github/actions/read-project-settings
+        with:
+          directory: tests/fixtures/project-settings/good
+      - uses: ./.github/actions/apply-project-settings
+        with:
+          settings: ${{ steps.read.outputs.settings }}
+          job: unit
+      - name: The variable of this job is set, literally, and the other one is not
+        run: |
+          [ "$CONDOR_SAMPLE" = "a b 'c' \$HOME" ] || { echo "::error::CONDOR_SAMPLE is '$CONDOR_SAMPLE'"; exit 1; }
+          [ -z "${CONDOR_OTHER:-}" ] || { echo "::error::CONDOR_OTHER leaked from another job"; exit 1; }
+      - name: What the tool added to PATH is there
+        run: '[ "$(condor-marker)" = "marker-ran" ]'
+
+  no-file:
+    name: No settings file
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        uses: ./.github/actions/read-project-settings
+        with:
+          directory: tests/fixtures/kotlin-project
+      - name: Nothing to apply
+        env:
+          SETTINGS: ${{ steps.read.outputs.settings }}
+        run: '[ "$SETTINGS" = ''{"tools": [], "env": {}}'' ]'
+      - uses: ./.github/actions/apply-project-settings
+        with:
+          settings: ${{ steps.read.outputs.settings }}
+          job: unit
+
+  refused:
+    name: Refused (${{ matrix.case }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [unknown-key, unknown-job, missing-script, reserved-name, bad-yaml]
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        continue-on-error: true
+        uses: ./.github/actions/read-project-settings
+        with:
+          directory: tests/fixtures/project-settings/${{ matrix.case }}
+      - name: The read must have failed
+        env:
+          OUTCOME: ${{ steps.read.outcome }}
+        run: '[ "$OUTCOME" = "failure" ] || { echo "::error::The file was accepted"; exit 1; }'
+
+  failing-tool:
+    name: Failing tool
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the example tools to the workspace
+        run: cp -r tests/fixtures/project-settings/good/.github/tools .github/tools
+      - id: apply
+        continue-on-error: true
+        uses: ./.github/actions/apply-project-settings
+        with:
+          settings: '{"tools": [{"name": "broken", "script": ".github/tools/fail.sh", "jobs": ["unit"]}], "env": {}}'
+          job: unit
+      - name: The step must have failed
+        env:
+          OUTCOME: ${{ steps.apply.outcome }}
+        run: '[ "$OUTCOME" = "failure" ] || { echo "::error::A failing tool did not fail the step"; exit 1; }'

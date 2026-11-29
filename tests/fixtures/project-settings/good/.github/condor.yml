@@ -1,0 +1,13 @@
+# Used by condor-test-project-settings.yml.
+tools:
+  marker:
+    jobs: [unit, windows]
+    script: .github/tools/marker.sh
+  not-this-job:
+    jobs: [coverage]
+    script: .github/tools/fail.sh
+env:
+  unit:
+    CONDOR_SAMPLE: "a b 'c' $HOME"
+  coverage:
+    CONDOR_OTHER: elsewhere
