@@ -1,7 +1,7 @@
 name: Condor / Test Project Settings
 
-# The two project settings actions on real runners: a good file is read and applied on Linux and Windows, a missing
-# file gives nothing to apply, and a bad file fails the read.
+# The two project settings actions on real runners, as the pipeline uses them: the file is read on Linux and applied
+# on Linux and Windows. A missing file gives nothing to apply, and a bad file fails the read.
 
 on:
   push:
@@ -14,8 +14,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  read:
+    name: Read the good file
+    runs-on: ubuntu-latest
+    outputs:
+      settings: ${{ steps.read.outputs.settings }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        uses: ./.github/actions/read-project-settings
+        with:
+          directory: tests/fixtures/project-settings/good
+
   apply:
-    name: Read and apply (${{ matrix.os }})
+    name: Apply (${{ matrix.os }})
+    needs: read
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -31,13 +44,9 @@ jobs:
           python-version: '3.12'
       - name: Copy the example project to the workspace
         run: cp -r tests/fixtures/project-settings/good/.github/tools .github/tools
-      - id: read
-        uses: ./.github/actions/read-project-settings
-        with:
-          directory: tests/fixtures/project-settings/good
       - uses: ./.github/actions/apply-project-settings
         with:
-          settings: ${{ steps.read.outputs.settings }}
+          settings: ${{ needs.read.outputs.settings }}
           job: unit
       - name: The variable of this job is set, literally, and the other one is not
         run: |

@@ -1,7 +1,7 @@
 name: Read project settings
 description: >
   Reads the calling project's .github/condor.yml (optional), refuses anything it does not understand with a message
-  naming it, and outputs the settings as JSON for apply-project-settings. The project must be checked out first.
+  naming it, and outputs the settings as JSON for apply-project-settings. Linux runners only. The project must be checked out first.
 
 inputs:
   directory:
