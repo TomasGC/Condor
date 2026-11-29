@@ -1,0 +1,25 @@
+name: Apply project settings
+description: >
+  Applies one job's part of the settings read by read-project-settings: the job's variables are set for the later
+  steps, then the project's tool scripts for this job run with bash, in order. A tool script is given no secret; what
+  it adds to GITHUB_PATH is visible to the later steps. The project must be checked out first.
+
+inputs:
+  settings:
+    description: "The JSON output of read-project-settings. Empty: nothing to apply."
+    required: false
+    default: "{}"
+  job:
+    description: "The job's name in the settings: unit, integration-mock, integration-real, coverage, android, windows or linux."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Apply the settings
+      shell: bash
+      env:
+        CONDOR_SETTINGS: ${{ inputs.settings }}
+        CONDOR_JOB: ${{ inputs.job }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "${ACTION_PATH//\\//}/apply.sh"

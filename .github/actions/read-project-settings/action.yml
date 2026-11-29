@@ -1,0 +1,30 @@
+name: Read project settings
+description: >
+  Reads the calling project's .github/condor.yml (optional), refuses anything it does not understand with a message
+  naming it, and outputs the settings as JSON for apply-project-settings. Linux runners only. The project must be checked out first.
+
+inputs:
+  directory:
+    description: "Root of the project, where .github/condor.yml is looked for."
+    required: false
+    default: "."
+
+outputs:
+  settings:
+    description: 'The settings as one line of JSON: {"tools": [...], "env": {...}}.'
+    value: ${{ steps.read.outputs.settings }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read the settings
+      id: read
+      shell: bash
+      env:
+        CONDOR_DIRECTORY: ${{ inputs.directory }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        venv="$RUNNER_TEMP/condor-read-project-settings"
+        python3 -m venv "$venv"
+        "$venv/bin/python" -m pip install --quiet --disable-pip-version-check -r "$ACTION_PATH/requirements.txt"
+        "$venv/bin/python" "$ACTION_PATH/read_settings.py"

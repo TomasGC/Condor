@@ -24,7 +24,7 @@ def built(tmp_path_factory):
     shutil.copytree(FIXTURE, project, ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin"))
     env = {**os.environ, "CONDOR_TASKS": '["koverXmlReportDebug", "koverXmlReportMerged", "koverHtmlReportMerged"]'}
     result = subprocess.run(
-        ["bash", str(RUN_SH)], cwd=project, env=env, capture_output=True, text=True, check=False, timeout=900
+        [shutil.which("bash"), RUN_SH.as_posix()], cwd=project, env=env, capture_output=True, text=True, check=False, timeout=900
     )
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
     return project
