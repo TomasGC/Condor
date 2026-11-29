@@ -238,7 +238,6 @@ would run it, or when nothing is collected at all.
 | `pre-test-command` | string | `''` | Command to run before each JVM test job (e.g. generate test archives) |
 | `archives-local-dir` | string | `''` | Local directory with archives to push to device |
 | `device-archives-path` | string | `''` | Device path where archives are pushed |
-| `install-ffmpeg` | boolean | `false` | Install ffmpeg on the test jobs (apt on Linux, choco on Windows), for tests that decode HEIC photos or video frames with it |
 | `fixtures-repo` | string | `''` | Private repository of test files, e.g. `TomasGC/Osprey-fixtures`; empty means no fixtures and no step (see [Private fixtures](#private-fixtures)) |
 | `require-fixtures` | boolean | `false` | Set `REQUIRE_FIXTURES=1`, so a test that needs the fixtures fails instead of being skipped |
 | `fixtures-environment` | string | `''` | GitHub Environment of the caller whose branch rules gate the jobs that read the fixtures |
@@ -251,6 +250,37 @@ would run it, or when nothing is collected at all.
 | `apk-size-limit-mb` | number | `50` | Maximum APK size in MB |
 | `app-name` | string | `app` | App name for coverage badge and artifact naming |
 | `retention-days` | number | `7` | Artifact retention days |
+
+### Project settings
+
+Condor knows how to apply a setting; the project says which, in an optional `.github/condor.yml` that
+`kotlin-push-ci.yml` reads. A project without the file runs with no tools and no extra variables.
+
+```yaml
+# .github/condor.yml
+tools:
+  ffmpeg:
+    jobs: [integration-real, coverage, linux, windows]
+    script: .github/tools/ffmpeg.sh
+env:
+  unit:
+    JAVA_TOOL_OPTIONS: -Duser.timezone=Asia/Kolkata
+```
+
+- **Job names:** `unit`, `integration-mock`, `integration-real`, `coverage`, `android`, `windows`, `linux`. The
+  coverage job runs the JVM tiers again with its own settings: a variable set on `unit` only is not set there.
+- **`tools`:** each has a name, the `jobs` that need it and a `script` of the project (relative path, forward
+  slashes). The script runs with `bash` after checkout and before the tests, in the order of the file; the first
+  failure stops the job and names the tool. It must handle each system it is listed for (`RUNNER_OS`) and fail on
+  any other. A folder it appends to `GITHUB_PATH` is visible to the tests. It is given no secret, and it does not
+  see the `env` variables.
+- **`env`:** variables per job, one line of text each, taken literally; quote numbers and booleans. Names starting
+  with `GITHUB_` or `RUNNER_`, and `PATH`, `FIXTURES_DIR`, `REQUIRE_FIXTURES`, are refused. On `android` the
+  variables are set on the runner, not on the device.
+- **No secrets.** The file is part of the repository and the settings are printed in the log.
+- **A file that cannot be used** (unknown key or job, missing script, bad YAML, a key given twice) fails the
+  `Project settings` job with a message naming it, before any test job.
+- **Replaces `install-ffmpeg`.** That input is removed in `v2`: a project that passed it names a script instead.
 
 ### Naming the coverage report
 
@@ -302,7 +332,6 @@ pipeline reads them with a read-only deploy key; nothing changes for a project t
       require-fixtures: true
       fixtures-environment: fixtures
       android-fixtures-device-path: /data/local/tmp/osprey-fixtures
-      install-ffmpeg: true
 ```
 
 - **Setup:** a read-only deploy key on the fixtures repository; its private half is a repository secret named
@@ -418,8 +447,9 @@ Condor runs its own pipelines on itself:
 | `condor-lint.yml` | every push | actionlint + shellcheck (warnings and up) on every workflow |
 | `condor-test-python.yml` | every push | `python-push-ci.yml` on `tests/fixtures/python-project` (all gates, four tiers, coverage; a `local_only` test fails if it ever runs) and the collection guard on `tests/fixtures/python-project-unmarked` |
 | `condor-test-pr.yml` | Condor's PRs | `common-pr-ci.yml` on the PR itself, called like the caller template: title (`#N: type: description`), context files, secret scan |
-| `condor-test-scripts.yml` | every push | pytest: unit; integration_mock (the `run-gradle-tasks` and `warm-gradle-wrapper` actions against a stub `gradlew`); integration_real (the release script on a temporary remote, a real Gradle and Kover build of `tests/fixtures/kotlin-project`, the wrapper download against an unreachable URL) |
+| `condor-test-scripts.yml` | every push | pytest: unit; integration_mock (the `run-gradle-tasks` and `warm-gradle-wrapper` actions against a stub `gradlew`, `apply-project-settings` with example tool scripts); integration_real (the release script on a temporary remote, a real Gradle and Kover build of `tests/fixtures/kotlin-project`, the wrapper download against an unreachable URL) |
 | `condor-test-validate-inputs.yml` | every push | the `validate-inputs` action on a runner: inputs that must pass, and bad values that must fail with the expected number of rejections |
+| `condor-test-project-settings.yml` | every push | the project settings actions on Linux and Windows: a good file, no file, files that must be refused, a failing tool |
 
 The Kotlin pipelines are tested in pieces: the actions on a Gradle and Kover fixture. The whole pipeline, with the emulator jobs, runs on a consuming project (Osprey, pinned to the Condor branch under test), not in Condor.
 

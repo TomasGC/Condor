@@ -4,6 +4,16 @@ Track of work sessions and completed tasks linked to consuming project issues.
 
 ---
 
+2026-11-29 - [#41] Read a project's own settings in the Kotlin pipelines
+- New optional `.github/condor.yml`: `tools` (name, jobs, a project script run with `bash`) and `env` per job, read by a `config` job; a bad file fails it with a message before any test job
+- New actions `read-project-settings` and `apply-project-settings`; every Kotlin test workflow applies its part
+- Breaking: `install-ffmpeg` input and action removed, to be released as `v2.0.0`; Anglerfish, Otter and Raven are not kept compatible
+- PyYAML 6.0.4; self-test workflow on Linux and Windows
+tags: #kotlin #settings #breaking
+Ref: https://github.com/TomasGC/Condor/issues/41
+
+---
+
 2026-11-09 - [#30] Retry the Gradle distribution download before a job's first Gradle call
 - New `warm-gradle-wrapper` action: `./gradlew --version` with up to 4 attempts, a 10 s wait that doubles plus jitter, a warning per failed attempt and an error with Gradle's own output on the last; `attempts`, `backoff-seconds` and `working-directory` are checked as numbers and never echoed
 - Run right after every `setup-gradle` step of the Kotlin workflows (10 steps, 8 files); no input of any workflow changes, and a contract test fails if a step is left without it
