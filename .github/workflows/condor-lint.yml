@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install pyyaml==6.0.2
+      - run: pip install pyyaml==6.0.4
       - name: Condor's own workflows and actions
         run: python .github/scripts/check_fixtures_uploads.py .github
       - name: The check passes a folder that uploads results only
