@@ -17,12 +17,12 @@ def test_parse_version_rejects_anything_else(text):
 
 def test_rewrite_refs_points_actions_and_workflows_at_the_tag():
     text = (
-        "      - uses: TomasGC/Condor/.github/actions/install-ffmpeg@main\n"
+        "      - uses: TomasGC/Condor/.github/actions/warm-gradle-wrapper@main\n"
         "    uses: TomasGC/Condor/.github/workflows/kotlin-push-ci.yml@main\n"
     )
     new_text, count = release.rewrite_refs(text, TAG)
     assert count == 2
-    assert "install-ffmpeg@v1.2.3\n" in new_text
+    assert "warm-gradle-wrapper@v1.2.3\n" in new_text
     assert "kotlin-push-ci.yml@v1.2.3\n" in new_text
     assert "@main" not in new_text
 

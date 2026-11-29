@@ -28,10 +28,14 @@ on:
         description: "Set REQUIRE_FIXTURES=1, so a test that needs the fixtures fails instead of being skipped."
         type: boolean
         default: false
-      install-ffmpeg:
-        description: "Install ffmpeg before the tests, for tests that decode HEIC photos or video frames with it."
-        type: boolean
-        default: false
+      job-name:
+        description: "This tier's name in the project settings: unit, integration-mock or integration-real."
+        type: string
+        required: true
+      project-settings:
+        description: "The project's settings, as read-project-settings outputs them. Empty: no tools, no variables."
+        type: string
+        default: '{}'
       fixtures-environment:
         description: "GitHub Environment of the caller that holds the secret FIXTURES_DEPLOY_KEY and limits the branches that may read it."
         type: string
@@ -67,9 +71,11 @@ jobs:
       - name: Pre-test setup
         if: inputs.pre-test-command != ''
         run: ${{ inputs.pre-test-command }}
-      - name: Install ffmpeg
-        if: inputs.install-ffmpeg
-        uses: TomasGC/Condor/.github/actions/install-ffmpeg@main
+      - name: Apply the project settings
+        uses: TomasGC/Condor/.github/actions/apply-project-settings@main
+        with:
+          settings: ${{ inputs.project-settings }}
+          job: ${{ inputs.job-name }}
       - name: Fetch the private fixtures
         if: inputs.fixtures-repo != ''
         uses: TomasGC/Condor/.github/actions/fetch-fixtures@main
