@@ -39,7 +39,7 @@ def unreachable(tmp_path_factory):
         "GRADLE_USER_HOME": str(project / "gradle-home"),
     }
     return subprocess.run(
-        ["bash", str(WARM_SH)], cwd=project, env=env, capture_output=True, text=True, check=False, timeout=300
+        [shutil.which("bash"), WARM_SH.as_posix()], cwd=project, env=env, capture_output=True, text=True, check=False, timeout=300
     )
 
 

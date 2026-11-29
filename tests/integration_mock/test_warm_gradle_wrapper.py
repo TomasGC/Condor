@@ -55,7 +55,7 @@ def run(project, attempts="4", backoff="10", fail_first=0):
         "STUB_FAIL_FIRST": str(fail_first),
     }
     result = subprocess.run(
-        ["bash", str(WARM_SH)], cwd=project, env=env, capture_output=True, text=True, check=False
+        [shutil.which("bash"), WARM_SH.as_posix()], cwd=project, env=env, capture_output=True, text=True, check=False
     )
     count = int((project / "count").read_text()) if (project / "count").exists() else 0
     sleeps = [int(s) for s in (project / "sleeps").read_text().split()] if (project / "sleeps").exists() else []

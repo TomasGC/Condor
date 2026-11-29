@@ -39,7 +39,7 @@ def project(tmp_path):
 def run(project, tasks):
     env = {**os.environ, "CONDOR_TASKS": tasks, "STUB_LOG": str(project / "calls.log")}
     result = subprocess.run(
-        ["bash", str(RUN_SH)], cwd=project, env=env, capture_output=True, text=True, check=False
+        [shutil.which("bash"), RUN_SH.as_posix()], cwd=project, env=env, capture_output=True, text=True, check=False
     )
     log = project / "calls.log"
     calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
