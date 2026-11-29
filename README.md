@@ -274,6 +274,8 @@ env:
   failure stops the job and names the tool. It must handle each system it is listed for (`RUNNER_OS`) and fail on
   any other. A folder it appends to `GITHUB_PATH` is visible to the tests. It is given no secret, and it does not
   see the `env` variables.
+- **Line endings:** add `*.sh text eol=lf` to the project's `.gitattributes`. A Windows runner would otherwise
+  check the script out with Windows line endings, which `bash` cannot run.
 - **`env`:** variables per job, one line of text each, taken literally; quote numbers and booleans. Names starting
   with `GITHUB_` or `RUNNER_`, and `PATH`, `FIXTURES_DIR`, `REQUIRE_FIXTURES`, are refused. On `android` the
   variables are set on the runner, not on the device.

@@ -9,6 +9,7 @@ Track of work sessions and completed tasks linked to consuming project issues.
 - New actions `read-project-settings` and `apply-project-settings`; every Kotlin test workflow applies its part
 - Breaking: `install-ffmpeg` input and action removed, to be released as `v2.0.0`; Anglerfish, Otter and Raven are not kept compatible
 - PyYAML 6.0.4; self-test workflow on Linux and Windows
+- Trial on Osprey: Android 171, Windows 32, Linux 32 passed; tool and variable only in their listed jobs; a bad file stopped the run; the `config` job takes 9 s. A project's scripts need `eol=lf`
 tags: #kotlin #settings #breaking
 Ref: https://github.com/TomasGC/Condor/issues/41
 
