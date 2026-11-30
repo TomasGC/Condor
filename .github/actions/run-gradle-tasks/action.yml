@@ -11,6 +11,10 @@ inputs:
     description: "Directory holding the Gradle wrapper."
     required: false
     default: "."
+  write-checksums:
+    description: "true: each call also records sha256 checksums in gradle/verification-metadata.xml."
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -20,5 +24,6 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         CONDOR_TASKS: ${{ inputs.tasks }}
+        CONDOR_WRITE_CHECKSUMS: ${{ inputs.write-checksums }}
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$ACTION_PATH/run.sh"

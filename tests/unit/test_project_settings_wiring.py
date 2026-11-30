@@ -52,8 +52,8 @@ def test_the_config_job_reads_the_settings_of_the_checked_out_project():
     assert config["needs"] == "detect-changes"
     assert config["if"] == SAME_SKIP
     uses = [step.get("uses", "") for step in config["steps"]]
-    assert uses == ["actions/checkout@v4", "TomasGC/Condor/.github/actions/read-project-settings@main"]
-    assert config["outputs"] == {"settings": "${{ steps.read.outputs.settings }}"}
+    assert uses == ["actions/checkout@v4", "TomasGC/Condor/.github/actions/read-project-settings@main", ""]
+    assert config["outputs"]["settings"] == "${{ steps.read.outputs.settings }}"
     assert config["steps"][1]["id"] == "read"
 
 

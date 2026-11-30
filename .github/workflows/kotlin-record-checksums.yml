@@ -1,0 +1,168 @@
+name: Kotlin / Record Checksums
+
+# On a Dependabot branch, records the checksums of the new libraries in gradle/verification-metadata.xml, which
+# Dependabot does not do, commits them and starts the project's checks. Called from a push workflow on dependabot/**.
+#
+# `record` builds code nobody has reviewed yet: its token can only read, it keeps none in the checkout and it is given
+# no secret. `commit` may write: it builds nothing and takes from `record` only checksums the project did not have.
+
+on:
+  workflow_call:
+    inputs:
+      linux-tasks:
+        description: 'JSON array of Gradle tasks that resolve everything built or tested on Linux, e.g. ["build", "detekt"].'
+        type: string
+        required: true
+      windows-tasks:
+        description: "JSON array of Gradle tasks that resolve everything built or tested on Windows."
+        type: string
+        required: true
+      android-task:
+        description: "Gradle task of the instrumented tests, run on an emulator on Linux: their libraries resolve only then. Empty: no emulator."
+        type: string
+        default: ''
+      android-instrumentation-arguments:
+        description: "Space-separated key=value pairs handed to the instrumented tests as runner arguments."
+        type: string
+        default: ''
+      commit-message:
+        description: "Subject of the commit, e.g. '#123: chore: record checksums'."
+        type: string
+        required: true
+      checks-workflow:
+        description: "File name of the project's workflow to start afterwards; it needs the workflow_dispatch trigger."
+        type: string
+        default: 'push-ci.yml'
+      java-version:
+        type: string
+        default: '21'
+      avd-name:
+        type: string
+        default: 'app_test_avd'
+
+permissions: {}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  config:
+    name: Project settings
+    if: startsWith(github.ref_name, 'dependabot/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      settings: ${{ steps.read.outputs.settings }}
+    steps:
+      # First of all: a bad input must not be found out after the builds.
+      - name: Validate the inputs
+        uses: TomasGC/Condor/.github/actions/validate-inputs@main
+        with:
+          module: kotlin-record-checksums
+          values: ${{ toJSON(inputs) }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: read
+        uses: TomasGC/Condor/.github/actions/read-project-settings@main
+
+  record:
+    name: Record (${{ matrix.name }})
+    needs: config
+    if: startsWith(github.ref_name, 'dependabot/')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - name: linux
+            runner: ubuntu-latest
+            tasks: ${{ inputs.linux-tasks }}
+          - name: windows
+            runner: windows-latest
+            tasks: ${{ inputs.windows-tasks }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: ${{ inputs.java-version }}
+      # No cache: what is already on the runner could be left out of what gets recorded.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - uses: TomasGC/Condor/.github/actions/warm-gradle-wrapper@main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Apply the project settings
+        uses: TomasGC/Condor/.github/actions/apply-project-settings@main
+        with:
+          settings: ${{ needs.config.outputs.settings }}
+          job: ${{ matrix.name }}
+      - name: Record the checksums
+        uses: TomasGC/Condor/.github/actions/run-gradle-tasks@main
+        with:
+          tasks: ${{ matrix.tasks }}
+          write-checksums: 'true'
+
+      - name: Start the emulator
+        if: matrix.name == 'linux' && inputs.android-task != ''
+        timeout-minutes: 30
+        uses: TomasGC/Condor/.github/actions/start-emulator@main
+        with:
+          avd-name: ${{ inputs.avd-name }}
+          write-checksums: 'true'
+      - name: Record the checksums of the instrumented tests
+        if: matrix.name == 'linux' && inputs.android-task != ''
+        env:
+          ANDROID_TASK: ${{ inputs.android-task }}
+          INSTRUMENTATION_ARGUMENTS: ${{ inputs.android-instrumentation-arguments }}
+        run: |
+          read -ra pairs <<< "$INSTRUMENTATION_ARGUMENTS"
+          args=()
+          for pair in "${pairs[@]}"; do
+            args+=("-Pandroid.testInstrumentationRunnerArguments.${pair}")
+          done
+          ./gradlew --write-verification-metadata sha256 "$ANDROID_TASK" "${args[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verification-metadata-${{ matrix.name }}
+          path: gradle/verification-metadata.xml
+          if-no-files-found: error
+          retention-days: 1
+
+  commit:
+    name: Commit the checksums
+    needs: record
+    if: startsWith(github.ref_name, 'dependabot/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: verification-metadata-*
+          path: ${{ runner.temp }}/checksums
+      - uses: TomasGC/Condor/.github/actions/merge-checksums@main
+        with:
+          candidates: |
+            ${{ runner.temp }}/checksums/verification-metadata-linux/verification-metadata.xml
+            ${{ runner.temp }}/checksums/verification-metadata-windows/verification-metadata.xml
+      - uses: TomasGC/Condor/.github/actions/commit-checksums@main
+        with:
+          branch: ${{ github.ref_name }}
+          message: ${{ inputs.commit-message }}
+          checks-workflow: ${{ inputs.checks-workflow }}
+          token: ${{ github.token }}

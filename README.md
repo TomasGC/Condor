@@ -158,7 +158,7 @@ A workflow checks its inputs against a spec before anything uses them. A bad val
 
     ::error::coverage-xml-path: a relative path made of letters, digits and _ . / - (no '..', not starting with '/' or '-') (got '../a.xml')
 
-Specs are JSON Schema files in `.github/actions/validate-inputs/specs/<module>.json`, named after the module. Today: `kotlin-coverage`. The other inputs still rely on the type GitHub gives them; migrating them is tracked separately.
+Specs are JSON Schema files in `.github/actions/validate-inputs/specs/<module>.json`, named after the module. Today: `kotlin-coverage` and `kotlin-record-checksums`. The other inputs still rely on the type GitHub gives them; migrating them is tracked separately.
 
 ### Adding an input or a module
 
@@ -192,7 +192,7 @@ A new module: the same, with a new `specs/<module>.json`, a `validate-inputs` st
 | `kotlin-push-ci.yml` | Full Kotlin pipeline: validation and lint beside the unit tier; unit, integration-mock and integration-real tiers chained; build and coverage, then one end-to-end check per app environment |
 | `kotlin-cd.yml` | Release pipeline (unit tests + signed APK + GitHub Release) |
 | `kotlin-nvd-refresh.yml` | Scheduled NVD database refresh for OWASP dependency checks |
-| `kotlin-validation.yml` | Branch name, commit format, TODO check, large files |
+| `kotlin-validation.yml` | Branch name, commit format, TODO check, large files (Gradle's checksum file excepted) |
 | `kotlin-lint-checks.yml` | Android lint, ktlint, detekt, OWASP, TruffleHog |
 | `kotlin-gradle-tier.yml` | One test tier: one matrix job per Gradle command, an empty list skips the tier |
 | `kotlin-build-apk.yml` | Debug APK build + size check; runs only when `android` is an app environment |
@@ -200,6 +200,7 @@ A new module: the same, with a new `specs/<module>.json`, a `validate-inputs` st
 | `kotlin-env-android.yml` | The android environment: emulator tests in 2 shards + archive push, summed into `E2E (android)` |
 | `kotlin-env-desktop.yml` | A desktop environment on one OS (`windows` or `linux`): the desktop end-to-end task, `E2E (<os>)` |
 | `kotlin-detect-changes.yml` | Detect Kotlin/Gradle file changes |
+| `kotlin-record-checksums.yml` | On a Dependabot branch: record the new checksums, commit them, start the checks (see [Dependabot](#dependabot)) |
 
 ### Python
 
@@ -343,6 +344,7 @@ pipeline reads them with a read-only deploy key; nothing changes for a project t
 - **What the jobs get:** the repository is cloned (without its history) into the runner's temp folder and the path
   is exposed to the Gradle tiers as `FIXTURES_DIR`, plus `REQUIRE_FIXTURES=1` when asked. The android environment also
   pushes the folder to `android-fixtures-device-path` and passes `requireFixtures=1` to the instrumented tests.
+- **Bot branches:** on `dependabot/` branches the fixtures are not used at all (see [Dependabot](#dependabot)).
 - **Forks:** a pull request from a fork gets no secrets, so the jobs fail fast with a message on the missing key; a
   project that wants forks to pass leaves `require-fixtures` off and has its tests skip without the folder.
 - **Nothing derived from the files leaves the runner:** artifacts are test result files and coverage only. The key is
@@ -350,6 +352,99 @@ pipeline reads them with a read-only deploy key; nothing changes for a project t
   fixtures folder or the runner's temp folder.
 - **Replacing the key:** generate a pair, add the public half as a deploy key, delete the old one, and set the secret
   again; nothing else changes.
+
+### Dependabot
+
+Dependabot opens a pull request per update but does not update `gradle/verification-metadata.xml`, so the build of
+that pull request cannot pass. `kotlin-record-checksums.yml` records the new checksums on the bot's branch, commits
+them and starts the project's checks. A project without Dependabot changes nothing.
+
+Templates, with a standing issue number (here `#123`) so titles and commits pass the checks:
+
+```yaml
+# .github/dependabot.yml
+version: 2
+updates:
+  - package-ecosystem: gradle          # version catalog and wrapper
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "#123: chore"
+    groups:
+      gradle:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "#123: chore"
+    groups:
+      actions:
+        patterns: ["*"]
+```
+
+```yaml
+# .github/workflows/dependabot-checksums.yml
+name: Dependabot checksums
+
+on:
+  push:
+    branches: ['dependabot/**']
+
+permissions:
+  contents: write   # used by the commit job only; the jobs that build ask for read
+  actions: write    # to start the checks
+
+concurrency:
+  group: dependabot-checksums-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checksums:
+    uses: TomasGC/Condor/.github/workflows/kotlin-record-checksums.yml@v2
+    with:
+      linux-tasks: '["build"]'
+      windows-tasks: '[":desktop:test"]'
+      android-task: ':app-instrumented:connectedDebugAndroidTest'
+      commit-message: '#123: chore: record checksums'
+```
+
+Then add `workflow_dispatch:` to the triggers of the project's `push-ci.yml`, **without** adding `dependabot/**` to
+its push branches: the bot's own push has no checksums yet.
+
+| Input | Type | Default | Description |
+|-------|------|---------|-------------|
+| `linux-tasks` | string | required | JSON array of Gradle tasks that resolve everything built or tested on Linux |
+| `windows-tasks` | string | required | The same for Windows: each system downloads its own files |
+| `android-task` | string | `''` | Instrumented-test task, run on an emulator: its libraries resolve only then. Empty: no emulator |
+| `android-instrumentation-arguments` | string | `''` | Space-separated `key=value` pairs, as in `kotlin-push-ci.yml` |
+| `commit-message` | string | required | `#123: chore: ...`, one line |
+| `checks-workflow` | string | `push-ci.yml` | Workflow started afterwards |
+| `java-version` | string | `21` | JDK version |
+| `avd-name` | string | `app_test_avd` | Virtual device name |
+
+Rules:
+
+- **What is built is not trusted.** The jobs that build run new library versions nobody has reviewed: their token only
+  reads, none stays in the checkout, and they get no secret. The job that commits builds nothing and accepts added
+  `sha256` entries only; a changed or removed checksum, or any other difference in the file, fails it.
+- **A recorded checksum is what was downloaded that day.** It pins the file from then on; it does not say the file is
+  good. Read the pull request before merging it.
+- **No private fixtures on `dependabot/` branches.** `kotlin-push-ci.yml` fetches none, uses no Environment, hands no
+  secret to a test job and says that the tests needing them are skipped. The coverage threshold must hold without them.
+- **Keep the repository's default workflow token read-only.** The started run is not Dependabot's, so its jobs get the
+  repository's ordinary token.
+- **The started workflow must be on the default branch** with `workflow_dispatch`, or GitHub cannot start it.
+- **Tasks are all required.** A task that fails records nothing and starts nothing; the run on the pull request shows it.
+- **Your own commits on a bot's branch** record again and start the checks again. The recorded commit carries
+  `[dependabot skip]`, so Dependabot may still rebase over it.
+- **A bad input fails in the first job**, before anything is built.
+- **Read the list of what was added**, in the run summary of the commit job. A line marked `ALREADY PINNED, new file`
+  is a file added to a version the project already trusted: often another system's variant, but look at it.
+- **Old entries stay.** The file grows with each update; the large-files check skips
+  `gradle/verification-metadata.xml`.
 
 ### `kotlin-cd.yml`
 
@@ -451,6 +546,7 @@ Condor runs its own pipelines on itself:
 | `condor-test-pr.yml` | Condor's PRs | `common-pr-ci.yml` on the PR itself, called like the caller template: title (`#N: type: description`), context files, secret scan |
 | `condor-test-scripts.yml` | every push | pytest: unit; integration_mock (the `run-gradle-tasks` and `warm-gradle-wrapper` actions against a stub `gradlew`, `apply-project-settings` with example tool scripts); integration_real (the release script on a temporary remote, a real Gradle and Kover build of `tests/fixtures/kotlin-project`, the wrapper download against an unreachable URL) |
 | `condor-test-validate-inputs.yml` | every push | the `validate-inputs` action on a runner: inputs that must pass, and bad values that must fail with the expected number of rejections |
+| `condor-test-record-checksums.yml` | every push | recording on Linux and Windows on the Kotlin sample project, the merge of both, the refusal of a changed checksum, and a build with the merged file on both (not the emulator, not the commit) |
 | `condor-test-project-settings.yml` | every push | the project settings actions on Linux and Windows: a good file, no file, files that must be refused, a failing tool |
 
 The Kotlin pipelines are tested in pieces: the actions on a Gradle and Kover fixture. The whole pipeline, with the emulator jobs, runs on a consuming project (Osprey, pinned to the Condor branch under test), not in Condor.

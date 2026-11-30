@@ -1,0 +1,31 @@
+name: Commit recorded checksums
+description: >
+  Commits gradle/verification-metadata.xml to a Dependabot branch when it changed, then starts the project's checks on
+  the branch. Needs a checkout that may push, and a token that may write contents and actions. Runs no build.
+
+inputs:
+  branch:
+    description: "The bot's branch."
+    required: true
+  message:
+    description: "Subject of the commit, e.g. '#123: chore: record checksums'."
+    required: true
+  checks-workflow:
+    description: "File name of the project's workflow to start; it needs the workflow_dispatch trigger."
+    required: true
+  token:
+    description: "Token that may start workflows."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Commit and start the checks
+      shell: bash
+      env:
+        CONDOR_BRANCH: ${{ inputs.branch }}
+        CONDOR_MESSAGE: ${{ inputs.message }}
+        CONDOR_CHECKS_WORKFLOW: ${{ inputs.checks-workflow }}
+        GH_TOKEN: ${{ inputs.token }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/commit.sh"

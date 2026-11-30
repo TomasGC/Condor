@@ -18,9 +18,14 @@ jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and length >
 
 mapfile -t -d '' tasks < <(jq -j '.[] + "\u0000"' <<<"$CONDOR_TASKS")
 
+options=()
+if [ "${CONDOR_WRITE_CHECKSUMS:-}" = "true" ]; then
+  options=(--write-verification-metadata sha256)
+fi
+
 for task in "${tasks[@]}"; do
   echo "::group::./gradlew $task"
-  if ! ./gradlew "$task"; then
+  if ! ./gradlew "${options[@]}" "$task"; then
     echo "::endgroup::"
     fail "./gradlew $task failed"
   fi

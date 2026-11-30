@@ -137,7 +137,7 @@ jobs:
     uses: ./.github/workflows/kotlin-detect-changes.yml
 
   # The project's own settings (.github/condor.yml, optional). A file that cannot be used stops the run here, before
-  # any test job.
+  # any test job. Also decides what the test jobs get of the private fixtures: nothing on a bot's branch.
   config:
     name: Project settings
     needs: detect-changes
@@ -145,10 +145,36 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       settings: ${{ steps.read.outputs.settings }}
+      fixtures-repo: ${{ steps.fixtures.outputs.repository }}
+      fixtures-environment: ${{ steps.fixtures.outputs.environment }}
+      require-fixtures: ${{ steps.fixtures.outputs.require }}
     steps:
       - uses: actions/checkout@v4
       - id: read
         uses: TomasGC/Condor/.github/actions/read-project-settings@main
+      # A Dependabot branch runs new library versions nobody has reviewed yet: no private repository, no deploy key
+      # and no Environment for them.
+      - name: Private fixtures of this branch
+        id: fixtures
+        env:
+          BRANCH: ${{ github.ref_name }}
+          REPOSITORY: ${{ inputs.fixtures-repo }}
+          ENVIRONMENT: ${{ inputs.fixtures-environment }}
+          REQUIRE: ${{ inputs.require-fixtures }}
+        run: |
+          if [[ "$BRANCH" == dependabot/* ]]; then
+            if [ -n "$REPOSITORY" ]; then
+              message="Bot branch: the private fixtures are not fetched, so the tests that need the private fixtures are skipped."
+              echo "::notice title=Private fixtures skipped::$message"
+              echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            REPOSITORY="" ENVIRONMENT="" REQUIRE=false
+          fi
+          {
+            echo "repository=$REPOSITORY"
+            echo "environment=$ENVIRONMENT"
+            echo "require=$REQUIRE"
+          } >> "$GITHUB_OUTPUT"
 
   validation:
     needs: detect-changes
@@ -164,16 +190,18 @@ jobs:
       java-version: ${{ inputs.java-version }}
 
   # Runs beside validation and lint: a failing check does not stop the tests.
+  # Secrets are handed over by name, and empty on a bot branch: a job receives every secret it mentions.
   unit-tests:
     needs: [detect-changes, config]
     if: needs.detect-changes.outputs.docs-only != 'true' && (inputs.skip-on-no-changes == false || needs.detect-changes.outputs.kotlin == 'true')
     uses: ./.github/workflows/kotlin-gradle-tier.yml
-    secrets: inherit
+    secrets:
+      FIXTURES_DEPLOY_KEY: ${{ !startsWith(github.ref_name, 'dependabot/') && secrets.FIXTURES_DEPLOY_KEY || '' }}
     with:
       project-settings: ${{ needs.config.outputs.settings }}
-      fixtures-repo: ${{ inputs.fixtures-repo }}
-      require-fixtures: ${{ inputs.require-fixtures }}
-      fixtures-environment: ${{ inputs.fixtures-environment }}
+      fixtures-repo: ${{ needs.config.outputs.fixtures-repo }}
+      require-fixtures: ${{ needs.config.outputs.require-fixtures == 'true' }}
+      fixtures-environment: ${{ needs.config.outputs.fixtures-environment }}
       job-name: unit
       tasks: ${{ inputs.unit-tasks }}
       java-version: ${{ inputs.java-version }}
@@ -185,12 +213,13 @@ jobs:
     needs: [detect-changes, config, unit-tests]
     if: ${{ !failure() && !cancelled() && needs.detect-changes.outputs.docs-only != 'true' && (inputs.skip-on-no-changes == false || needs.detect-changes.outputs.kotlin == 'true') }}
     uses: ./.github/workflows/kotlin-gradle-tier.yml
-    secrets: inherit
+    secrets:
+      FIXTURES_DEPLOY_KEY: ${{ !startsWith(github.ref_name, 'dependabot/') && secrets.FIXTURES_DEPLOY_KEY || '' }}
     with:
       project-settings: ${{ needs.config.outputs.settings }}
-      fixtures-repo: ${{ inputs.fixtures-repo }}
-      require-fixtures: ${{ inputs.require-fixtures }}
-      fixtures-environment: ${{ inputs.fixtures-environment }}
+      fixtures-repo: ${{ needs.config.outputs.fixtures-repo }}
+      require-fixtures: ${{ needs.config.outputs.require-fixtures == 'true' }}
+      fixtures-environment: ${{ needs.config.outputs.fixtures-environment }}
       job-name: integration-mock
       tasks: ${{ inputs.integration-mock-tasks }}
       java-version: ${{ inputs.java-version }}
@@ -201,12 +230,13 @@ jobs:
     needs: [detect-changes, config, integration-mock]
     if: ${{ !failure() && !cancelled() && needs.detect-changes.outputs.docs-only != 'true' && (inputs.skip-on-no-changes == false || needs.detect-changes.outputs.kotlin == 'true') }}
     uses: ./.github/workflows/kotlin-gradle-tier.yml
-    secrets: inherit
+    secrets:
+      FIXTURES_DEPLOY_KEY: ${{ !startsWith(github.ref_name, 'dependabot/') && secrets.FIXTURES_DEPLOY_KEY || '' }}
     with:
       project-settings: ${{ needs.config.outputs.settings }}
-      fixtures-repo: ${{ inputs.fixtures-repo }}
-      require-fixtures: ${{ inputs.require-fixtures }}
-      fixtures-environment: ${{ inputs.fixtures-environment }}
+      fixtures-repo: ${{ needs.config.outputs.fixtures-repo }}
+      require-fixtures: ${{ needs.config.outputs.require-fixtures == 'true' }}
+      fixtures-environment: ${{ needs.config.outputs.fixtures-environment }}
       job-name: integration-real
       tasks: ${{ inputs.integration-real-tasks }}
       java-version: ${{ inputs.java-version }}
@@ -226,12 +256,14 @@ jobs:
     needs: [detect-changes, config, integration-real]
     if: ${{ !failure() && !cancelled() && needs.detect-changes.outputs.docs-only != 'true' && (inputs.skip-on-no-changes == false || needs.detect-changes.outputs.kotlin == 'true') }}
     uses: ./.github/workflows/kotlin-coverage.yml
-    secrets: inherit
+    secrets:
+      FIXTURES_DEPLOY_KEY: ${{ !startsWith(github.ref_name, 'dependabot/') && secrets.FIXTURES_DEPLOY_KEY || '' }}
+      COVERAGE_GIST_ID: ${{ !startsWith(github.ref_name, 'dependabot/') && secrets.COVERAGE_GIST_ID || '' }}
     with:
       project-settings: ${{ needs.config.outputs.settings }}
-      fixtures-repo: ${{ inputs.fixtures-repo }}
-      require-fixtures: ${{ inputs.require-fixtures }}
-      fixtures-environment: ${{ inputs.fixtures-environment }}
+      fixtures-repo: ${{ needs.config.outputs.fixtures-repo }}
+      require-fixtures: ${{ needs.config.outputs.require-fixtures == 'true' }}
+      fixtures-environment: ${{ needs.config.outputs.fixtures-environment }}
       java-version: ${{ inputs.java-version }}
       python-version: ${{ inputs.python-version }}
       pre-test-command: ${{ inputs.pre-test-command }}
@@ -251,14 +283,15 @@ jobs:
     needs: [detect-changes, config, build-apk]
     if: ${{ !failure() && !cancelled() && needs.detect-changes.outputs.docs-only != 'true' && (inputs.skip-on-no-changes == false || needs.detect-changes.outputs.kotlin == 'true') && contains(fromJSON(inputs.app-environments), 'android') }}
     uses: ./.github/workflows/kotlin-env-android.yml
-    secrets: inherit
+    secrets:
+      FIXTURES_DEPLOY_KEY: ${{ !startsWith(github.ref_name, 'dependabot/') && secrets.FIXTURES_DEPLOY_KEY || '' }}
     with:
       fixtures-device-path: ${{ inputs.android-fixtures-device-path }}
       instrumentation-arguments: ${{ inputs.android-instrumentation-arguments }}
       project-settings: ${{ needs.config.outputs.settings }}
-      fixtures-repo: ${{ inputs.fixtures-repo }}
-      require-fixtures: ${{ inputs.require-fixtures }}
-      fixtures-environment: ${{ inputs.fixtures-environment }}
+      fixtures-repo: ${{ needs.config.outputs.fixtures-repo }}
+      require-fixtures: ${{ needs.config.outputs.require-fixtures == 'true' }}
+      fixtures-environment: ${{ needs.config.outputs.fixtures-environment }}
       java-version: ${{ inputs.java-version }}
       python-version: ${{ inputs.python-version }}
       avd-name: ${{ inputs.avd-name }}
@@ -273,12 +306,13 @@ jobs:
     needs: [detect-changes, config, integration-real]
     if: ${{ !failure() && !cancelled() && needs.detect-changes.outputs.docs-only != 'true' && (inputs.skip-on-no-changes == false || needs.detect-changes.outputs.kotlin == 'true') && contains(fromJSON(inputs.app-environments), 'windows') }}
     uses: ./.github/workflows/kotlin-env-desktop.yml
-    secrets: inherit
+    secrets:
+      FIXTURES_DEPLOY_KEY: ${{ !startsWith(github.ref_name, 'dependabot/') && secrets.FIXTURES_DEPLOY_KEY || '' }}
     with:
       project-settings: ${{ needs.config.outputs.settings }}
-      fixtures-repo: ${{ inputs.fixtures-repo }}
-      require-fixtures: ${{ inputs.require-fixtures }}
-      fixtures-environment: ${{ inputs.fixtures-environment }}
+      fixtures-repo: ${{ needs.config.outputs.fixtures-repo }}
+      require-fixtures: ${{ needs.config.outputs.require-fixtures == 'true' }}
+      fixtures-environment: ${{ needs.config.outputs.fixtures-environment }}
       os: windows
       task: ${{ inputs.desktop-e2e-task }}
       java-version: ${{ inputs.java-version }}
@@ -289,12 +323,13 @@ jobs:
     needs: [detect-changes, config, integration-real]
     if: ${{ !failure() && !cancelled() && needs.detect-changes.outputs.docs-only != 'true' && (inputs.skip-on-no-changes == false || needs.detect-changes.outputs.kotlin == 'true') && contains(fromJSON(inputs.app-environments), 'linux') }}
     uses: ./.github/workflows/kotlin-env-desktop.yml
-    secrets: inherit
+    secrets:
+      FIXTURES_DEPLOY_KEY: ${{ !startsWith(github.ref_name, 'dependabot/') && secrets.FIXTURES_DEPLOY_KEY || '' }}
     with:
       project-settings: ${{ needs.config.outputs.settings }}
-      fixtures-repo: ${{ inputs.fixtures-repo }}
-      require-fixtures: ${{ inputs.require-fixtures }}
-      fixtures-environment: ${{ inputs.fixtures-environment }}
+      fixtures-repo: ${{ needs.config.outputs.fixtures-repo }}
+      require-fixtures: ${{ needs.config.outputs.require-fixtures == 'true' }}
+      fixtures-environment: ${{ needs.config.outputs.fixtures-environment }}
       os: linux
       task: ${{ inputs.desktop-e2e-task }}
       java-version: ${{ inputs.java-version }}

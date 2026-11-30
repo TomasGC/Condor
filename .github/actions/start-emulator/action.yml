@@ -1,0 +1,95 @@
+name: Start the Android emulator
+description: >
+  Installs (or restores from the cache) the API 30 system image and the emulator, creates a Pixel 4 virtual device,
+  boots it and turns its animations off. Needs a Linux runner, Java, Gradle and a project with the pixel4api30 managed
+  device.
+
+inputs:
+  avd-name:
+    description: "Name of the virtual device."
+    required: false
+    default: "app_test_avd"
+  write-checksums:
+    description: "true: the Gradle call that installs the system image records checksums instead of verifying them."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Enable KVM
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: Cache Android system image
+      uses: actions/cache@v4
+      id: system-image-cache
+      with:
+        path: /usr/local/lib/android/sdk/system-images/android-30/
+        key: android-system-image-api30-default-x86_64-v1
+
+    - name: Install system image
+      if: steps.system-image-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CONDOR_WRITE_CHECKSUMS: ${{ inputs.write-checksums }}
+      run: |
+        options=()
+        if [ "$CONDOR_WRITE_CHECKSUMS" = "true" ]; then options=(--write-verification-metadata sha256); fi
+        ./gradlew "${options[@]}" pixel4api30Setup
+
+    - name: Cache Android emulator
+      uses: actions/cache@v4
+      id: emulator-cache
+      with:
+        path: /usr/local/lib/android/sdk/emulator/
+        key: android-emulator-v1
+
+    - name: Install emulator
+      if: steps.emulator-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "emulator"
+
+    - name: Create AVD and start emulator
+      shell: bash
+      env:
+        AVD_NAME: ${{ inputs.avd-name }}
+        ANDROID_AVD_HOME: /home/runner/.android/avd
+      run: |
+        mkdir -p "$ANDROID_AVD_HOME"
+        echo "no" | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd \
+          -n "$AVD_NAME" \
+          -k "system-images;android-30;default;x86_64" \
+          --device "pixel_4" \
+          --force
+        AVD_DIR="$ANDROID_AVD_HOME/$AVD_NAME.avd"
+        sed -i '/^disk.dataPartition.size/d' "$AVD_DIR/config.ini"
+        echo "disk.dataPartition.size=8G" >> "$AVD_DIR/config.ini"
+        rm -f "$AVD_DIR/userdata-qemu.img" "$AVD_DIR/userdata.img"
+
+        export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+        echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+        echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+
+        $ANDROID_HOME/emulator/emulator \
+          -avd "$AVD_NAME" \
+          -no-snapshot-load \
+          -no-snapshot-save \
+          -no-audio \
+          -no-boot-anim \
+          -gpu swiftshader_indirect \
+          -no-window \
+          -partition-size 8192 \
+          -sdcard 2048M &
+
+        echo "Waiting for emulator boot..."
+        timeout 600 adb wait-for-device
+        adb shell 'until [[ "$(getprop sys.boot_completed)" == "1" ]]; do sleep 2; done'
+        sleep 5
+        echo "Emulator ready"
+        adb shell settings put global window_animation_scale 0
+        adb shell settings put global transition_animation_scale 0
+        adb shell settings put global animator_duration_scale 0

@@ -12,12 +12,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check branch name format
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
-          BRANCH="${{ github.ref_name }}"
           echo "Validating branch name: $BRANCH"
-          if ! echo "$BRANCH" | grep -qE '^(feature|bugfix)/[0-9]+-[a-zA-Z0-9_-]+$'; then
+          if ! echo "$BRANCH" | grep -qE '^((feature|bugfix)/[0-9]+-[a-zA-Z0-9_-]+|dependabot/[a-z_]+/[A-Za-z0-9._/-]+)$'; then
             echo "ERROR: Invalid branch name format"
-            echo "Expected: feature/123-description or bugfix/123-description"
+            echo "Expected: feature/123-description or bugfix/123-description (Dependabot's own branches pass too)"
             exit 1
           fi
           echo "SUCCESS: Branch name format valid"
@@ -95,6 +96,7 @@ jobs:
             -not -name '*.jar' \
             -not -name '*.so' \
             -not -name '*.aar' \
+            -not -path './gradle/verification-metadata.xml' \
             -type f -size +500k 2>/dev/null | head -20)
           if [ -n "$LARGE" ]; then
             echo "ERROR: Large files detected (>500KB):"

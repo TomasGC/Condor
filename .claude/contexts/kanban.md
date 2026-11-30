@@ -4,6 +4,18 @@ Track of work sessions and completed tasks linked to consuming project issues.
 
 ---
 
+2026-11-30 - [#28] Run the Kotlin pipelines on Dependabot branches and record their checksums
+- `dependabot/` branch names pass the branch check; the branch name reaches the script through `env`
+- On those branches: no private fixtures, deploy key or Environment, no secret handed to a test job, and a notice that the tests needing the fixtures are skipped
+- New `kotlin-record-checksums.yml` (Linux, Windows, emulator when asked) with `merge-checksums` and `commit-checksums`: added `sha256` entries only, then the checks are started
+- Inputs checked in the first job, added checksums listed in the run summary, the checksum file exempt from the large-files check, and a self-test on Linux and Windows runners
+- The emulator setup moved to `start-emulator`, used by the android environment too; `run-gradle-tasks` can record checksums
+- To release as `v2.1.0` only after a real Dependabot pull request (Osprey#96)
+tags: #kotlin #dependabot #security
+Ref: https://github.com/TomasGC/Condor/issues/28
+
+---
+
 2026-11-29 - [#41] Read a project's own settings in the Kotlin pipelines
 - New optional `.github/condor.yml`: `tools` (name, jobs, a project script run with `bash`) and `env` per job, read by a `config` job; a bad file fails it with a message before any test job
 - New actions `read-project-settings` and `apply-project-settings`; every Kotlin test workflow applies its part

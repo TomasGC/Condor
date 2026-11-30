@@ -26,12 +26,15 @@ jobs:
             values: '{"coverage-report-tasks":"[\"koverXmlReportDebug\", \"koverHtmlReportDebug\"]","coverage-xml-path":"app/build/reports/kover/reportDebug.xml","coverage-artifact-path":"app/build/reports/kover/"}'
           - name: a merged variant, with other inputs around it
             values: '{"coverage-report-tasks":"[\":app:koverXmlReportMerged\"]","coverage-xml-path":"app/build/reports/kover/reportMerged.xml","coverage-artifact-path":"app/build/reports/kover/","coverage-threshold":80,"java-version":"21"}'
+          - name: the record-checksums inputs
+            module: kotlin-record-checksums
+            values: '{"linux-tasks":"[\"build\"]","windows-tasks":"[\"test\"]","android-task":"","android-instrumentation-arguments":"","commit-message":"#1: chore: record checksums","checks-workflow":"push-ci.yml"}'
     steps:
       - uses: actions/checkout@v4
       - id: validate
         uses: ./.github/actions/validate-inputs
         with:
-          module: kotlin-coverage
+          module: ${{ matrix.module || 'kotlin-coverage' }}
           values: ${{ matrix.values }}
       - name: Nothing may have been rejected
         env:
@@ -73,13 +76,17 @@ jobs:
           - name: every input wrong at once
             rejected: '3'
             values: '{"coverage-report-tasks":"[]","coverage-xml-path":"../a.xml","coverage-artifact-path":"/etc/"}'
+          - name: a commit message without an issue
+            module: kotlin-record-checksums
+            rejected: '1'
+            values: '{"linux-tasks":"[\"build\"]","windows-tasks":"[\"test\"]","android-task":"","android-instrumentation-arguments":"","commit-message":"record checksums","checks-workflow":"push-ci.yml"}'
     steps:
       - uses: actions/checkout@v4
       - id: validate
         continue-on-error: true
         uses: ./.github/actions/validate-inputs
         with:
-          module: kotlin-coverage
+          module: ${{ matrix.module || 'kotlin-coverage' }}
           values: ${{ matrix.values }}
       - name: Exactly the expected inputs must have been refused
         env:

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "kotlin-record-checksums",
+  "description": "Inputs of kotlin-record-checksums.yml that reach a shell or git. (?![\\s\\S]) ends a value: '$' would let a final newline through.",
+  "type": "object",
+  "required": [
+    "linux-tasks",
+    "windows-tasks",
+    "android-task",
+    "android-instrumentation-arguments",
+    "commit-message",
+    "checks-workflow"
+  ],
+  "properties": {
+    "linux-tasks": {
+      "x-rule": "a JSON array of one or more Gradle task names (letters, digits and _ . : -, not starting with '-'), e.g. [\"build\"]",
+      "type": "string",
+      "contentMediaType": "application/json",
+      "contentSchema": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 20,
+        "items": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^(?!-)[A-Za-z0-9_.:-]+(?![\\s\\S])"
+        }
+      }
+    },
+    "windows-tasks": {
+      "x-rule": "a JSON array of one or more Gradle task names (letters, digits and _ . : -, not starting with '-'), e.g. [\":desktop:test\"]",
+      "type": "string",
+      "contentMediaType": "application/json",
+      "contentSchema": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 20,
+        "items": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^(?!-)[A-Za-z0-9_.:-]+(?![\\s\\S])"
+        }
+      }
+    },
+    "android-task": {
+      "x-rule": "empty, or one Gradle task name (letters, digits and _ . : -, not starting with '-')",
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^((?!-)[A-Za-z0-9_.:-]+)?(?![\\s\\S])"
+    },
+    "android-instrumentation-arguments": {
+      "x-rule": "empty, or space-separated key=value pairs made of letters, digits and _ . , # $ : -",
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "^([A-Za-z0-9_.]+=[A-Za-z0-9_.,#$:-]+( [A-Za-z0-9_.]+=[A-Za-z0-9_.,#$:-]+)*)?(?![\\s\\S])"
+    },
+    "commit-message": {
+      "x-rule": "one line like '#123: chore: record checksums'",
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^#[0-9]+: chore: [^\\x00-\\x1f]+(?![\\s\\S])"
+    },
+    "checks-workflow": {
+      "x-rule": "the file name of a workflow, e.g. push-ci.yml",
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*\\.ya?ml(?![\\s\\S])"
+    }
+  }
+}
