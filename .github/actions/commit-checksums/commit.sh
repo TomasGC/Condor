@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Commits the verification metadata to a bot's branch, if it changed, and starts the checks on that branch: a push
-# made with the workflow token starts none by itself. Values reach this script through the environment only.
+# Commits the verification metadata to a bot's branch, if it changed, then hands over to start-checks.sh: a push made
+# with the workflow token starts no checks by itself. Values reach this script through the environment only.
 set -euo pipefail
 
 readonly METADATA="gradle/verification-metadata.xml"
@@ -28,5 +28,4 @@ else
   git push --quiet origin "HEAD:refs/heads/$CONDOR_BRANCH"
 fi
 
-gh workflow run "$CONDOR_CHECKS_WORKFLOW" --ref "$CONDOR_BRANCH"
-echo "Started $CONDOR_CHECKS_WORKFLOW on $CONDOR_BRANCH"
+exec bash "$(dirname "${BASH_SOURCE[0]}")/start-checks.sh"

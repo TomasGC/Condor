@@ -99,7 +99,8 @@ def test_the_emulator_runs_on_linux_when_an_android_task_is_named():
 def test_the_job_that_commits_runs_no_build():
     job = record_jobs()["commit"]
     assert job["needs"] == "record"
-    assert job["permissions"] == {"contents": "write", "actions": "write"}
+    assert job["permissions"] == {"contents": "write", "actions": "write", "statuses": "write"}
+    assert job["timeout-minutes"] >= 90  # it waits for the checks it starts
     assert [step.get("uses", "") for step in job["steps"]] == [
         "actions/checkout@v4",
         "actions/download-artifact@v4",

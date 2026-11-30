@@ -357,7 +357,7 @@ pipeline reads them with a read-only deploy key; nothing changes for a project t
 
 Dependabot opens a pull request per update but does not update `gradle/verification-metadata.xml`, so the build of
 that pull request cannot pass. `kotlin-record-checksums.yml` records the new checksums on the bot's branch, commits
-them and starts the project's checks. A project without Dependabot changes nothing.
+them, starts the project's checks and writes their result on the commit. A project without Dependabot changes nothing.
 
 Templates, with a standing issue number (here `#123`) so titles and commits pass the checks:
 
@@ -396,6 +396,7 @@ on:
 permissions:
   contents: write   # used by the commit job only; the jobs that build ask for read
   actions: write    # to start the checks
+  statuses: write   # to show their result on the pull request
 
 concurrency:
   group: dependabot-checksums-${{ github.ref }}
@@ -438,6 +439,10 @@ Rules:
 - **Keep the repository's default workflow token read-only.** The started run is not Dependabot's, so its jobs get the
   repository's ordinary token.
 - **The started workflow must be on the default branch** with `workflow_dispatch`, or GitHub cannot start it.
+- **Read the status, not only the green ticks.** A pull request does not list a run started this way, so the
+  commit job waits for it and writes `Checks started by Condor (push-ci.yml)` on the commit: pending, then passed,
+  failed or error, with a link to the run. The job holds a runner while the checks run. A pull request without that
+  line has not been checked.
 - **Tasks are all required.** A task that fails records nothing and starts nothing; the run on the pull request shows it.
 - **Your own commits on a bot's branch** record again and start the checks again. The recorded commit carries
   `[dependabot skip]`, so Dependabot may still rebase over it.

@@ -4,6 +4,14 @@ Track of work sessions and completed tasks linked to consuming project issues.
 
 ---
 
+2026-11-30 - [#28] Show the result of the started checks on the bot's pull request
+- Found on the first real Dependabot pull request: Push-CI started by the workflow was not in the check list, so a failure would have left it green
+- The commit job now waits for the run and writes a commit status with its result and a link; it needs `statuses: write`
+tags: #kotlin #dependabot #bugfix
+Ref: https://github.com/TomasGC/Condor/issues/28
+
+---
+
 2026-11-30 - [#28] Run the Kotlin pipelines on Dependabot branches and record their checksums
 - `dependabot/` branch names pass the branch check; the branch name reaches the script through `env`
 - On those branches: no private fixtures, deploy key or Environment, no secret handed to a test job, and a notice that the tests needing the fixtures are skipped

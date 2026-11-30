@@ -182,6 +182,10 @@ secret. `commit` has the write rights and runs no build: it treats the two files
 builds new elements from validated values; nothing is copied from a candidate), then commits and starts the checks with
 `gh workflow run`, because a push made with the workflow token starts none.
 
+A pull request's check list leaves out runs started by `workflow_dispatch` (seen on the first real bot pull
+request: 26 jobs on the head commit, none listed). `start-checks.sh` therefore waits for the run and writes its
+result as a commit status, which the pull request does list; anything it cannot know is an `error`, never a pass.
+
 `condor-test-record-checksums.yml` proves record, merge, refusal and verification on Linux and Windows runners; the
 emulator and the commit are only proven on a consuming project.
 
