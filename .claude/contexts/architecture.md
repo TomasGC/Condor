@@ -1,7 +1,7 @@
 # Architecture - Condor
 
 **Purpose**: Workflow structure, design decisions, and cross-repo usage patterns
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-11-30
 
 ---
 
@@ -12,6 +12,9 @@
 ├── actions/
 │   ├── check-coverage/                    # Composite + check_coverage.py: line coverage vs threshold, missing-report diagnosis
 │   ├── check-docs-only/                   # Composite: detect if push contains only .md changes
+│   ├── commit-checksums/                  # Composite + commit.sh: commit verification metadata to a bot branch
+│   ├── merge-checksums/                   # Composite + merge_checksums.py: accept only added checksums
+│   ├── start-emulator/                    # Composite: API 30 emulator (android environment and checksums)
 │   ├── run-gradle-tasks/                  # Composite + run.sh: one ./gradlew call per task of a JSON array
 │   ├── validate-inputs/                   # Composite + validate.py + specs/<module>.json: inputs checked against a spec
 │   └── warm-gradle-wrapper/               # Composite + warm.sh: ./gradlew --version with retry, backoff and jitter
@@ -32,6 +35,7 @@
     ├── kotlin-lint-checks.yml             # Android lint, ktlint, detekt, OWASP, TruffleHog
     ├── kotlin-nvd-refresh.yml             # Scheduled NVD database refresh (OWASP)
     ├── kotlin-push-ci.yml                 # Orchestrator: full Kotlin pipeline
+    ├── kotlin-record-checksums.yml        # Dependabot branches: record checksums, commit, start the checks
 ├── kotlin-gradle-tier.yml              # One test tier: matrix of Gradle commands (empty list skips)
     ├── kotlin-validation.yml              # Branch name, commit format, TODO, large files
     ├── python-coverage.yml                # unit + integration_mock + integration_real coverage, 80% gate
@@ -94,6 +98,7 @@ event that started the caller. `common-pr-ci.yml` reads the PR (number, title, h
 
 ```
 instrumented (matrix: shard-index [0, 1]) — each shard runs on its own runner
+    (image, emulator and boot below are the start-emulator action)
     ├── Cache system image  → key: android-system-image-api30-default-x86_64-v1
     ├── Install system image via ./gradlew pixel4api30Setup (cache miss only)
     ├── Cache Android emulator → key: android-emulator-v1
@@ -163,6 +168,26 @@ VERSION=${TAG#v}
 ```
 
 `v1.0.0` → stable, `v1.0.0-alpha` / `v1.0.0-rc1` / `v1.0.0-beta.2` → pre-release.
+
+---
+
+## Dependency Bot Branches
+
+Dependabot does not write Gradle's verification metadata (dependabot-core#1996), so `kotlin-record-checksums.yml` does,
+on `push` to `dependabot/**`: `config` -> `record` (Linux and Windows, `--write-verification-metadata sha256`, no
+Gradle cache so nothing is left out; the emulator on Linux when an instrumented task is named) -> `commit`.
+
+The split is the security boundary. `record` runs unreviewed code with a read token, no persisted credentials and no
+secret. `commit` has the write rights and runs no build: it treats the two files as untrusted input (`merge-checksums`
+builds new elements from validated values; nothing is copied from a candidate), then commits and starts the checks with
+`gh workflow run`, because a push made with the workflow token starts none.
+
+`condor-test-record-checksums.yml` proves record, merge, refusal and verification on Linux and Windows runners; the
+emulator and the commit are only proven on a consuming project.
+
+That started run is not Dependabot's, so GitHub gives it the repository's secrets. `kotlin-push-ci.yml` therefore
+empties the fixtures settings in its `config` job on `dependabot/` branches, and passes secrets to the test workflows
+by name, empty there: a job receives every secret it mentions, whether or not the step that uses it runs.
 
 ---
 

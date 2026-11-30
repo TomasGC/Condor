@@ -36,8 +36,8 @@ def project(tmp_path):
     return tmp_path
 
 
-def run(project, tasks):
-    env = {**os.environ, "CONDOR_TASKS": tasks, "STUB_LOG": str(project / "calls.log")}
+def run(project, tasks, write=""):
+    env = {**os.environ, "CONDOR_TASKS": tasks, "STUB_LOG": str(project / "calls.log"), "CONDOR_WRITE_CHECKSUMS": write}
     result = subprocess.run(
         [shutil.which("bash"), RUN_SH.as_posix()], cwd=project, env=env, capture_output=True, text=True, check=False
     )
@@ -84,3 +84,19 @@ def test_a_bad_list_is_rejected_before_gradle_is_called(project, tasks):
     assert result.stdout.startswith("::error::tasks: must be a JSON array of task names")
     assert len(result.stdout.splitlines()) == 1
 
+
+
+def test_checksums_are_recorded_when_asked(project):
+    result, calls = run(project, '["build", "detekt"]', write="true")
+    assert result.returncode == 0
+    assert calls == [
+        "call [--write-verification-metadata] [sha256] [build]",
+        "call [--write-verification-metadata] [sha256] [detekt]",
+    ]
+
+
+@pytest.mark.parametrize("write", ["false", ""])
+def test_nothing_is_added_otherwise(project, write):
+    result, calls = run(project, '["build"]', write=write)
+    assert result.returncode == 0
+    assert calls == ["call [build]"]

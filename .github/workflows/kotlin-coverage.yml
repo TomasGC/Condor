@@ -63,6 +63,11 @@ on:
         description: "Folder uploaded as the coverage-report artifact."
         type: string
         default: 'app/build/reports/kover/'
+    secrets:
+      FIXTURES_DEPLOY_KEY:
+        required: false
+      COVERAGE_GIST_ID:
+        required: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true

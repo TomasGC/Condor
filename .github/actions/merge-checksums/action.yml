@@ -1,0 +1,33 @@
+name: Merge recorded checksums
+description: >
+  Lists what it adds in the log and the run summary. Adds to Gradle's verification metadata the checksums recorded in other copies of it, and nothing else: a changed or
+  removed checksum, or any other difference, fails the step and leaves the file alone. The project must be checked out
+  first. Linux runners only.
+
+inputs:
+  base:
+    description: "The project's verification metadata, rewritten in place."
+    required: false
+    default: "gradle/verification-metadata.xml"
+  candidates:
+    description: "The files written by the jobs that recorded, separated by spaces or new lines."
+    required: true
+
+outputs:
+  added:
+    description: "How many checksums were added."
+    value: ${{ steps.merge.outputs.added }}
+
+runs:
+  using: composite
+  steps:
+    - name: Merge the checksums
+      id: merge
+      shell: bash
+      env:
+        CONDOR_BASE: ${{ inputs.base }}
+        CONDOR_CANDIDATES: ${{ inputs.candidates }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        read -r -d '' -a candidates <<< "$CONDOR_CANDIDATES" || true
+        python3 "$ACTION_PATH/merge_checksums.py" "$CONDOR_BASE" "${candidates[@]}"

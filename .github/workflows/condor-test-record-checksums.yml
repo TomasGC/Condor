@@ -1,0 +1,146 @@
+name: Condor / Test Record Checksums
+
+# The recording of kotlin-record-checksums.yml on real runners, on the Kotlin sample project: record on Linux and
+# Windows, merge into a project that lacks part of the checksums, refuse a tampered one, and build with the result on
+# both systems. Not covered here: the emulator, and the commit that starts a project's checks.
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: condor-test-record-checksums-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    name: Record (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - name: Copy the sample project
+        run: cp -r tests/fixtures/kotlin-project sample
+      - uses: ./.github/actions/warm-gradle-wrapper
+        with:
+          working-directory: sample
+      - uses: ./.github/actions/run-gradle-tasks
+        with:
+          working-directory: sample
+          tasks: '["test"]'
+          write-checksums: 'true'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-metadata-${{ matrix.os }}
+          path: sample/gradle/verification-metadata.xml
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: Merge and refuse
+    needs: record
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sample-metadata-*
+          path: candidates
+      - name: A project that lacks a third of the checksums, and a tampered copy
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          from pathlib import Path
+
+          sys.path.insert(0, ".github/actions/merge-checksums")
+          import merge_checksums as m
+
+          recorded = Path("candidates/sample-metadata-ubuntu-latest/verification-metadata.xml").read_bytes()
+          document = m.parse(recorded)
+          for index, component in enumerate(m.elements(m.component_list(document))):
+              if index % 3 == 0:
+                  component.parentNode.removeChild(component)
+          base = document.toprettyxml(indent=m.INDENT, encoding="UTF-8")
+          Path("base.xml").write_bytes(base)
+          changed = re.sub(rb'(<sha256 value=")[0-9a-f]{64}', rb"\g<1>" + b"0" * 64, base, count=1)
+          assert changed != base
+          Path("tampered.xml").write_bytes(changed)
+          PY
+          cp base.xml merged.xml
+      - id: merge
+        uses: ./.github/actions/merge-checksums
+        with:
+          base: merged.xml
+          candidates: |
+            candidates/sample-metadata-ubuntu-latest/verification-metadata.xml
+            candidates/sample-metadata-windows-latest/verification-metadata.xml
+      - name: Checksums must have been added
+        env:
+          ADDED: ${{ steps.merge.outputs.added }}
+        run: '[ "${ADDED:-0}" -gt 0 ] || { echo "::error::Nothing was added"; exit 1; }'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merged-metadata
+          path: merged.xml
+          retention-days: 1
+      - id: tampered
+        continue-on-error: true
+        uses: ./.github/actions/merge-checksums
+        with:
+          base: base.xml
+          candidates: tampered.xml
+      - name: The tampered file must have been refused
+        env:
+          OUTCOME: ${{ steps.tampered.outcome }}
+        run: '[ "$OUTCOME" = "failure" ] || { echo "::error::A changed checksum was accepted"; exit 1; }'
+
+  verify:
+    name: Build with the merged file (${{ matrix.os }})
+    needs: merge
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - name: Copy the sample project
+        run: cp -r tests/fixtures/kotlin-project sample
+      - uses: actions/download-artifact@v4
+        with:
+          name: merged-metadata
+          path: sample/gradle
+      - name: Name it as Gradle expects
+        run: mv sample/gradle/merged.xml sample/gradle/verification-metadata.xml
+      - uses: ./.github/actions/warm-gradle-wrapper
+        with:
+          working-directory: sample
+      - uses: ./.github/actions/run-gradle-tasks
+        with:
+          working-directory: sample
+          tasks: '["test"]'
