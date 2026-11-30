@@ -408,6 +408,7 @@ jobs:
       linux-tasks: '["build"]'
       windows-tasks: '[":desktop:test"]'
       android-task: ':app-instrumented:connectedDebugAndroidTest'
+      android-instrumentation-arguments: 'package=no.such.package'   # runs no test; libraries are still downloaded
       commit-message: '#123: chore: record checksums'
 ```
 
