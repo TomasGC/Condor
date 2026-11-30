@@ -1,7 +1,8 @@
 name: Commit recorded checksums
 description: >
-  Commits gradle/verification-metadata.xml to a Dependabot branch when it changed, then starts the project's checks on
-  the branch. Needs a checkout that may push, and a token that may write contents and actions. Runs no build.
+  Commits gradle/verification-metadata.xml to a Dependabot branch when it changed, starts the project's checks on the
+  branch, waits for them and writes the result on the commit, so that the pull request shows it. Needs a checkout that
+  may push, and a token that may write contents, actions and statuses. Runs no build.
 
 inputs:
   branch:
@@ -14,13 +15,13 @@ inputs:
     description: "File name of the project's workflow to start; it needs the workflow_dispatch trigger."
     required: true
   token:
-    description: "Token that may start workflows."
+    description: "Token that may start workflows and write commit statuses."
     required: true
 
 runs:
   using: composite
   steps:
-    - name: Commit and start the checks
+    - name: Commit, start the checks and report them
       shell: bash
       env:
         CONDOR_BRANCH: ${{ inputs.branch }}

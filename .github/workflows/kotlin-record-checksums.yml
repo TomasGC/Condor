@@ -1,7 +1,8 @@
 name: Kotlin / Record Checksums
 
 # On a Dependabot branch, records the checksums of the new libraries in gradle/verification-metadata.xml, which
-# Dependabot does not do, commits them and starts the project's checks. Called from a push workflow on dependabot/**.
+# Dependabot does not do, commits them, starts the project's checks and writes their result on the commit. Called from
+# a push workflow on dependabot/**.
 #
 # `record` builds code nobody has reviewed yet: its token can only read, it keeps none in the checkout and it is given
 # no secret. `commit` may write: it builds nothing and takes from `record` only checksums the project did not have.
@@ -146,9 +147,12 @@ jobs:
     needs: record
     if: startsWith(github.ref_name, 'dependabot/')
     runs-on: ubuntu-latest
+    # It waits for the checks it starts: a pull request lists their result only as the status written here.
+    timeout-minutes: 120
     permissions:
       contents: write
       actions: write
+      statuses: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

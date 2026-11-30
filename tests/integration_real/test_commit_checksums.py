@@ -1,4 +1,4 @@
-"""The commit step against a real git repository and remote, with a stub gh."""
+"""The commit step, and what it tells the pull request, against a real git repository and remote, with a stub gh."""
 import os
 import shutil
 import stat
@@ -11,9 +11,29 @@ SCRIPT = Path(__file__).resolve().parents[2] / ".github" / "actions" / "commit-c
 BRANCH = "dependabot/gradle/junit-6.2.0"
 METADATA = "gradle/verification-metadata.xml"
 MESSAGE = "#96: chore: record checksums"
-STARTED = f"[workflow][run][push-ci.yml][--ref][{BRANCH}]"
+STARTED = f"workflow run push-ci.yml --ref {BRANCH}"
+CONTEXT = "Checks started by Condor (push-ci.yml)"
+RUN_URL = "https://example.invalid/Owner/App/actions/runs/12"
+# One line per call. Run 11 is an older run of the same commit; run 12 appears once the workflow is started.
+# STUB_VIEWS holds what `run view` answers, one word group per call, the last one repeating.
 STUB_GH = """#!/usr/bin/env bash
-printf '[%s]' "$@" >> "$GH_LOG"
+echo "$*" >> "$GH_LOG"
+case "$1 $2" in
+  "workflow run")
+    [ -z "$STUB_REFUSE" ] || { echo "HTTP 422: no workflow_dispatch" >&2; exit 1; }
+    : > "$GH_LOG.started" ;;
+  "run list")
+    if [ -f "$GH_LOG.started" ] && [ -z "$STUB_NEVER_APPEARS" ]; then echo 12; fi
+    echo 11 ;;
+  "run view")
+    [ "$3" = "12" ] || exit 9
+    calls=$(grep -c '^run view' "$GH_LOG")
+    IFS=',' read -ra answers <<< "$STUB_VIEWS"
+    index=$(( calls <= ${#answers[@]} ? calls - 1 : ${#answers[@]} - 1 ))
+    answer="${answers[$index]}"
+    [ "$answer" != "boom" ] || exit 1
+    echo "$answer" ;;
+esac
 """
 
 
@@ -42,7 +62,7 @@ def repo(tmp_path):
     return remote, work, stub, tmp_path / "gh.log"
 
 
-def run(repo, branch=BRANCH, message=MESSAGE, checks="push-ci.yml"):
+def run(repo, branch=BRANCH, message=MESSAGE, checks="push-ci.yml", views="completed success", **fake):
     _, work, stub, log = repo
     env = {
         **os.environ,
@@ -51,15 +71,36 @@ def run(repo, branch=BRANCH, message=MESSAGE, checks="push-ci.yml"):
         "CONDOR_BRANCH": branch,
         "CONDOR_MESSAGE": message,
         "CONDOR_CHECKS_WORKFLOW": checks,
+        "CONDOR_POLL_SECONDS": "0",
+        "GITHUB_REPOSITORY": "Owner/App",
+        "GITHUB_SERVER_URL": "https://example.invalid",
+        "STUB_VIEWS": views,
+        "STUB_REFUSE": fake.get("refuse", ""),
+        "STUB_NEVER_APPEARS": fake.get("never_appears", ""),
     }
     result = subprocess.run(
         [shutil.which("bash"), SCRIPT.as_posix()], cwd=work, env=env, capture_output=True, text=True, check=False
     )
-    return result, log.read_text(encoding="utf-8") if log.exists() else ""
+    return result, log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
 def tip(repo):
     return git(repo[0], "log", "-1", "--format=%an|%s|%b", BRANCH)
+
+
+def statuses(calls):
+    """(commit, state) of each status written on a commit, in order."""
+    found = []
+    for call in calls:
+        if call.startswith("api repos/Owner/App/statuses/"):
+            assert f"context={CONTEXT}" in call
+            sha = call.split()[1].rsplit("/", 1)[1]
+            found.append((sha, call.split("state=")[1].split()[0]))
+    return found
+
+
+def head(repo):
+    return git(repo[0], "rev-parse", BRANCH)
 
 
 def record(repo, text="new\n"):
@@ -73,7 +114,7 @@ def test_new_checksums_are_committed_pushed_and_the_checks_started(repo):
     assert result.returncode == 0, result.stderr
     assert tip(repo) == f"github-actions[bot]|{MESSAGE}|[dependabot skip]"
     assert git(repo[0], "show", "--name-only", "--format=", BRANCH) == METADATA
-    assert started == STARTED
+    assert STARTED in started
 
 
 def test_nothing_new_means_no_commit_but_the_checks_still_start(repo):
@@ -82,7 +123,7 @@ def test_nothing_new_means_no_commit_but_the_checks_still_start(repo):
     assert result.returncode == 0, result.stderr
     assert tip(repo) == before
     assert "No new checksums" in result.stdout
-    assert started == STARTED
+    assert STARTED in started
 
 
 def test_a_branch_that_moved_meanwhile_fails_and_starts_nothing(repo, tmp_path):
@@ -93,7 +134,7 @@ def test_a_branch_that_moved_meanwhile_fails_and_starts_nothing(repo, tmp_path):
     record(repo)
     result, started = run(repo)
     assert result.returncode != 0
-    assert started == ""
+    assert started == []
 
 
 @pytest.mark.parametrize(
@@ -117,4 +158,53 @@ def test_a_bad_value_changes_nothing(repo, bad):
     assert result.returncode == 1
     assert "::error::" in result.stdout
     assert tip(repo) == before
-    assert started == ""
+    assert started == []
+
+
+def test_the_result_is_written_on_the_pushed_commit_with_a_link_to_the_run(repo):
+    record(repo)
+    result, calls = run(repo, views="queued ,in_progress ,completed success")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert statuses(calls) == [(head(repo), "pending"), (head(repo), "pending"), (head(repo), "success")]
+    assert f"target_url={RUN_URL}" in calls[-1]
+
+
+def test_with_nothing_new_the_result_goes_on_the_branchs_commit(repo):
+    result, calls = run(repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert statuses(calls)[-1] == (head(repo), "success")
+
+
+def test_pending_is_written_before_the_checks_are_started(repo):
+    _, calls = run(repo)
+    assert calls.index(STARTED) > next(i for i, call in enumerate(calls) if "state=pending" in call)
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "state"), [("failure", "failure"), ("timed_out", "failure"), ("cancelled", "error")]
+)
+def test_checks_that_did_not_pass_fail_the_step_and_say_so_on_the_commit(repo, conclusion, state):
+    result, calls = run(repo, views=f"completed {conclusion}")
+    assert result.returncode == 1
+    assert statuses(calls)[-1] == (head(repo), state)
+
+
+@pytest.mark.parametrize("stub", [{"refuse": "yes"}, {"never_appears": "yes"}], ids=["refused", "never-appears"])
+def test_checks_that_never_ran_are_an_error_on_the_commit(repo, stub):
+    result, calls = run(repo, **stub)
+    assert result.returncode == 1
+    assert "::error::" in result.stdout
+    assert statuses(calls)[-1] == (head(repo), "error")
+    assert not [call for call in calls if call.startswith("run view")]
+
+
+def test_a_passing_hiccup_while_waiting_is_tried_again(repo):
+    result, calls = run(repo, views="boom,boom,completed success")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert statuses(calls)[-1] == (head(repo), "success")
+
+
+def test_a_result_that_cannot_be_read_is_an_error_not_a_pending_forever(repo):
+    result, calls = run(repo, views="boom")
+    assert result.returncode == 1
+    assert statuses(calls)[-1] == (head(repo), "error")
