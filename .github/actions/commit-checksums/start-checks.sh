@@ -33,6 +33,17 @@ list_runs() {
     --commit "$sha" --limit 20 --json databaseId --jq '.[].databaseId'
 }
 
+# A re-run after the checks were run again by hand: nothing to start, only the status to correct.
+passed="$(gh run list --workflow "$CONDOR_CHECKS_WORKFLOW" --branch "$CONDOR_BRANCH" --event workflow_dispatch \
+  --commit "$sha" --limit 20 --json databaseId,status,conclusion \
+  --jq '.[0] | select(.status == "completed" and .conclusion == "success") | .databaseId' || true)"
+if [ -n "$passed" ]; then
+  url="$REPOSITORY_URL/actions/runs/$passed"
+  write_status success "Passed"
+  echo "The checks already passed on this commit: $url"
+  exit 0
+fi
+
 write_status pending "Starting"
 older=" $(list_runs | tr '\n' ' ')"
 
