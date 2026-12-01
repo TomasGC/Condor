@@ -96,6 +96,12 @@ def test_the_emulator_runs_on_linux_when_an_android_task_is_named():
     assert "${{" not in tests[0]["run"]
 
 
+# GitHub allows a re-run for 30 days; the commit job needs the recorded files then.
+def test_the_recorded_files_are_kept_as_long_as_a_job_can_be_run_again():
+    upload = [s for s in record_steps() if "upload-artifact" in s.get("uses", "")]
+    assert [s["with"]["retention-days"] for s in upload] == [30]
+
+
 def test_the_job_that_commits_runs_no_build():
     job = record_jobs()["commit"]
     assert job["needs"] == "record"

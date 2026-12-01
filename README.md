@@ -443,6 +443,11 @@ Rules:
   commit job waits for it and writes `Checks started by Condor (push-ci.yml)` on the commit: pending, then passed,
   failed or error, with a link to the run. The job holds a runner while the checks run. A pull request without that
   line has not been checked.
+- **A status still failed after the checks passed on a re-run.** Only the commit job writes it. Re-run the failed
+  jobs of the checks, then the failed job of the `Dependabot checksums` run: it finds its checksums on the branch,
+  sees that the checks passed and rewrites the status. If they have not passed, it starts them again. GitHub allows
+  this for 30 days.
+- **The pull request's own checks wait for approval** on the recorded commit: press `Approve workflows to run`.
 - **Tasks are all required.** A task that fails records nothing and starts nothing; the run on the pull request shows it.
 - **Your own commits on a bot's branch** record again and start the checks again. The recorded commit carries
   `[dependabot skip]`, so Dependabot may still rebase over it.

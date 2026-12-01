@@ -4,6 +4,15 @@ Track of work sessions and completed tasks linked to consuming project issues.
 
 ---
 
+2026-12-01 - [#28] Correct a failed status by running the commit job again
+- Found on the first real Dependabot pull request: the checks passed on a re-run and the status stayed failed
+- The commit job accepts its own checksums already on the branch, reports checks that already passed without starting
+  them, and the recorded files are kept 30 days
+tags: #kotlin #dependabot #bugfix
+Ref: https://github.com/TomasGC/Condor/issues/28
+
+---
+
 2026-11-30 - [#28] Show the result of the started checks on the bot's pull request
 - Found on the first real Dependabot pull request: Push-CI started by the workflow was not in the check list, so a failure would have left it green
 - The commit job now waits for the run and writes a commit status with its result and a link; it needs `statuses: write`

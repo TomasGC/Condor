@@ -140,7 +140,8 @@ jobs:
           name: verification-metadata-${{ matrix.name }}
           path: gradle/verification-metadata.xml
           if-no-files-found: error
-          retention-days: 1
+          # As long as GitHub allows a re-run: the commit job reads these again.
+          retention-days: 30
 
   commit:
     name: Commit the checksums

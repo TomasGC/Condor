@@ -186,6 +186,11 @@ A pull request's check list leaves out runs started by `workflow_dispatch` (seen
 request: 26 jobs on the head commit, none listed). `start-checks.sh` therefore waits for the run and writes its
 result as a commit status, which the pull request does list; anything it cannot know is an `error`, never a pass.
 
+The commit job can be run again: a re-run starts from the same commit, so its push is refused, and it carries on only
+if the branch is one commit further with exactly the same content. Checks already passed on that commit are reported
+without a new run. The recorded files are kept 30 days for this. Pushing the status from the checks themselves was
+left out: every caller of `kotlin-push-ci.yml` with a read token would break.
+
 `condor-test-record-checksums.yml` proves record, merge, refusal and verification on Linux and Windows runners; the
 emulator and the commit are only proven on a consuming project.
 
