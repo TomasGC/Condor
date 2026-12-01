@@ -58,7 +58,7 @@ jobs:
     steps:
       # First of all: a bad input must not be found out after the builds.
       - name: Validate the inputs
-        uses: TomasGC/Condor/.github/actions/validate-inputs@main
+        uses: TomasGC/Condor/.github/actions/validate-inputs@v2.1.0
         with:
           module: kotlin-record-checksums
           values: ${{ toJSON(inputs) }}
@@ -66,7 +66,7 @@ jobs:
         with:
           persist-credentials: false
       - id: read
-        uses: TomasGC/Condor/.github/actions/read-project-settings@main
+        uses: TomasGC/Condor/.github/actions/read-project-settings@v2.1.0
 
   record:
     name: Record (${{ matrix.name }})
@@ -100,17 +100,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-disabled: true
-      - uses: TomasGC/Condor/.github/actions/warm-gradle-wrapper@main
+      - uses: TomasGC/Condor/.github/actions/warm-gradle-wrapper@v2.1.0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Apply the project settings
-        uses: TomasGC/Condor/.github/actions/apply-project-settings@main
+        uses: TomasGC/Condor/.github/actions/apply-project-settings@v2.1.0
         with:
           settings: ${{ needs.config.outputs.settings }}
           job: ${{ matrix.name }}
       - name: Record the checksums
-        uses: TomasGC/Condor/.github/actions/run-gradle-tasks@main
+        uses: TomasGC/Condor/.github/actions/run-gradle-tasks@v2.1.0
         with:
           tasks: ${{ matrix.tasks }}
           write-checksums: 'true'
@@ -118,7 +118,7 @@ jobs:
       - name: Start the emulator
         if: matrix.name == 'linux' && inputs.android-task != ''
         timeout-minutes: 30
-        uses: TomasGC/Condor/.github/actions/start-emulator@main
+        uses: TomasGC/Condor/.github/actions/start-emulator@v2.1.0
         with:
           avd-name: ${{ inputs.avd-name }}
           write-checksums: 'true'
@@ -160,12 +160,12 @@ jobs:
         with:
           pattern: verification-metadata-*
           path: ${{ runner.temp }}/checksums
-      - uses: TomasGC/Condor/.github/actions/merge-checksums@main
+      - uses: TomasGC/Condor/.github/actions/merge-checksums@v2.1.0
         with:
           candidates: |
             ${{ runner.temp }}/checksums/verification-metadata-linux/verification-metadata.xml
             ${{ runner.temp }}/checksums/verification-metadata-windows/verification-metadata.xml
-      - uses: TomasGC/Condor/.github/actions/commit-checksums@main
+      - uses: TomasGC/Condor/.github/actions/commit-checksums@v2.1.0
         with:
           branch: ${{ github.ref_name }}
           message: ${{ inputs.commit-message }}

@@ -126,7 +126,7 @@ jobs:
             exit 1
           fi
       - name: Validate the coverage inputs
-        uses: TomasGC/Condor/.github/actions/validate-inputs@main
+        uses: TomasGC/Condor/.github/actions/validate-inputs@v2.1.0
         with:
           module: kotlin-coverage
           values: ${{ toJSON(inputs) }}
@@ -151,7 +151,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: read
-        uses: TomasGC/Condor/.github/actions/read-project-settings@main
+        uses: TomasGC/Condor/.github/actions/read-project-settings@v2.1.0
       # A Dependabot branch runs new library versions nobody has reviewed yet: no private repository, no deploy key
       # and no Environment for them.
       - name: Private fixtures of this branch

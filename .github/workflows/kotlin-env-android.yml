@@ -91,14 +91,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
-      - uses: TomasGC/Condor/.github/actions/warm-gradle-wrapper@main
+      - uses: TomasGC/Condor/.github/actions/warm-gradle-wrapper@v2.1.0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ inputs.python-version }}
 
       - name: Start the emulator
         timeout-minutes: 30
-        uses: TomasGC/Condor/.github/actions/start-emulator@main
+        uses: TomasGC/Condor/.github/actions/start-emulator@v2.1.0
         with:
           avd-name: ${{ inputs.avd-name }}
 
@@ -115,13 +115,13 @@ jobs:
           done
 
       - name: Apply the project settings
-        uses: TomasGC/Condor/.github/actions/apply-project-settings@main
+        uses: TomasGC/Condor/.github/actions/apply-project-settings@v2.1.0
         with:
           settings: ${{ inputs.project-settings }}
           job: android
       - name: Fetch the private fixtures
         if: inputs.fixtures-repo != ''
-        uses: TomasGC/Condor/.github/actions/fetch-fixtures@main
+        uses: TomasGC/Condor/.github/actions/fetch-fixtures@v2.1.0
         with:
           repository: ${{ inputs.fixtures-repo }}
           deploy-key: ${{ secrets.FIXTURES_DEPLOY_KEY }}
