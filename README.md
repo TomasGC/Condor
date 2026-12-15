@@ -228,6 +228,7 @@ would run it, or when nothing is collected at all.
 | Input | Type | Default | Description |
 |-------|------|---------|-------------|
 | `skip-on-no-changes` | boolean | `false` | Skip pipeline if no Kotlin/Gradle files changed |
+| `source-dirs` | string | `app/src` | Space-separated source folders: scanned for TODO/FIXME, linted by ktlint, and watched by the change detection (e.g. `core/src desktop/src app/src`) |
 | `unit-tasks` | string | `'[]'` | JSON array of Gradle commands for the unit tier, e.g. `[":core:test", ":app:testDebugUnitTest"]` |
 | `integration-mock-tasks` | string | `'[]'` | JSON array of Gradle commands for the integration-mock tier |
 | `integration-real-tasks` | string | `'[]'` | JSON array of Gradle commands for the integration-real tier |

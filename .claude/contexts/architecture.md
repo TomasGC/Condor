@@ -131,6 +131,8 @@ A project's own needs live in its `.github/condor.yml`, not in inputs of the sha
 
 Both `kotlin-detect-changes.yml` and `python-detect-changes.yml` output a `docs-only` flag. When true, all downstream jobs are skipped.
 
+The Kotlin source folders are one input, `source-dirs` (space-separated, default `app/src`), forwarded by `kotlin-push-ci.yml` to the change detection, the TODO/FIXME scan and ktlint; a project with more modules than `app` names them all (#48). Android lint, detekt and the tests are Gradle tasks and need no folder.
+
 **Why not `paths-ignore` in caller repos**: that only applies to the top-level trigger, not reusable workflow jobs individually.
 
 **Why not `dorny/paths-filter`**: in nested `workflow_call` context, dorny has no push event range — it falls back to branch-vs-main comparison, which is always true on feature branches.
