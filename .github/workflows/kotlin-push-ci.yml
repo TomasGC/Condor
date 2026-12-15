@@ -12,6 +12,10 @@ on:
         description: "Skip pipeline if no Kotlin/Gradle files changed. Set false to always run."
         type: boolean
         default: false
+      source-dirs:
+        description: "Space-separated source folders: scanned for TODO/FIXME, linted by ktlint, and watched for changes."
+        type: string
+        default: 'app/src'
       java-version:
         type: string
         default: '21'
@@ -135,6 +139,8 @@ jobs:
   detect-changes:
     needs: validate-environments
     uses: ./.github/workflows/kotlin-detect-changes.yml
+    with:
+      source-dirs: ${{ inputs.source-dirs }}
 
   # The project's own settings (.github/condor.yml, optional). A file that cannot be used stops the run here, before
   # any test job. Also decides what the test jobs get of the private fixtures: nothing on a bot's branch.
@@ -180,6 +186,8 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.docs-only != 'true' && (inputs.skip-on-no-changes == false || needs.detect-changes.outputs.kotlin == 'true')
     uses: ./.github/workflows/kotlin-validation.yml
+    with:
+      source-dirs: ${{ inputs.source-dirs }}
 
   lint-checks:
     needs: detect-changes
@@ -188,6 +196,7 @@ jobs:
     secrets: inherit
     with:
       java-version: ${{ inputs.java-version }}
+      source-dirs: ${{ inputs.source-dirs }}
 
   # Runs beside validation and lint: a failing check does not stop the tests.
   # Secrets are handed over by name, and empty on a bot branch: a job receives every secret it mentions.

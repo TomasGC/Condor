@@ -2,6 +2,11 @@ name: Kotlin / Detect Changes
 
 on:
   workflow_call:
+    inputs:
+      source-dirs:
+        description: "Space-separated source folders: scanned for TODO/FIXME, linted by ktlint, and watched for changes."
+        type: string
+        default: 'app/src'
     outputs:
       kotlin:
         description: "Whether Kotlin/Gradle files changed"
@@ -27,14 +32,24 @@ jobs:
         with:
           before: ${{ github.event.before }}
           after: ${{ github.event.after }}
+      - name: List the paths that count as Kotlin changes
+        id: paths
+        env:
+          SOURCE_DIRS: ${{ inputs.source-dirs }}
+        run: |
+          set -f
+          {
+            echo 'filters<<KOTLIN_FILTERS_END'
+            echo 'kotlin:'
+            for dir in $SOURCE_DIRS; do echo "  - '${dir%/}/**'"; done
+            echo "  - 'app/build.gradle.kts'"
+            echo "  - 'build.gradle.kts'"
+            echo "  - 'settings.gradle.kts'"
+            echo "  - 'gradle/**'"
+            echo "  - 'gradle.properties'"
+            echo 'KOTLIN_FILTERS_END'
+          } >> "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@v3
         id: filter
         with:
-          filters: |
-            kotlin:
-              - 'app/src/**'
-              - 'app/build.gradle.kts'
-              - 'build.gradle.kts'
-              - 'settings.gradle.kts'
-              - 'gradle/**'
-              - 'gradle.properties'
+          filters: ${{ steps.paths.outputs.filters }}

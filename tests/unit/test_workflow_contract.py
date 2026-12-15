@@ -103,3 +103,38 @@ def test_the_setup_gradle_steps_are_all_found():
 def test_every_setup_gradle_step_is_followed_by_the_warm_step(workflow, job, index, steps):
     assert index + 1 < len(steps), f"{workflow} {job}: nothing after setup-gradle"
     assert steps[index + 1].get("uses", "").startswith(WARM_ACTION), f"{workflow} {job}: no warm step after setup-gradle"
+
+
+SOURCE_DIRS_WORKFLOWS = ["kotlin-detect-changes.yml", "kotlin-lint-checks.yml", "kotlin-validation.yml"]
+
+
+@pytest.mark.parametrize("workflow", ["kotlin-push-ci.yml", *SOURCE_DIRS_WORKFLOWS])
+def test_source_dirs_defaults_to_the_android_layout(workflow):
+    assert inputs_of(workflow)["source-dirs"]["default"] == "app/src"
+
+
+@pytest.mark.parametrize(
+    ("job", "workflow"),
+    [("detect-changes", "kotlin-detect-changes.yml"), ("validation", "kotlin-validation.yml"), ("lint-checks", "kotlin-lint-checks.yml")],
+)
+def test_push_ci_forwards_source_dirs(job, workflow):
+    body = load("kotlin-push-ci.yml")["jobs"][job]
+    assert body["uses"] == f"./.github/workflows/{workflow}"
+    assert body["with"]["source-dirs"] == "${{ inputs.source-dirs }}"
+
+
+@pytest.mark.parametrize("workflow", SOURCE_DIRS_WORKFLOWS)
+def test_no_expression_sits_inside_a_shell_step_that_reads_source_dirs(workflow):
+    offenders = [
+        step.get("name", step.get("uses"))
+        for body in load(workflow)["jobs"].values()
+        for step in body.get("steps", [])
+        if "${{" in str(step.get("run", ""))
+    ]
+    assert offenders == []
+
+
+@pytest.mark.parametrize("workflow", ["kotlin-lint-checks.yml", "kotlin-validation.yml"])
+def test_the_scans_no_longer_name_app_src(workflow):
+    text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+    assert "app/src" not in text.replace("default: 'app/src'", "")

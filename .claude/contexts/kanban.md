@@ -4,6 +4,17 @@ Track of work sessions and completed tasks linked to consuming project issues.
 
 ---
 
+2026-12-15 - [#48] Let the Kotlin pipeline scan every source folder
+- The TODO/FIXME scan, ktlint and the change detection read only `app/src`, so a project with more modules (Osprey: `:core`, `:controllers`, `:desktop`) had them unchecked
+- New `source-dirs` input of `kotlin-push-ci.yml` (space-separated, default `app/src`, as in the Python pipeline), forwarded to `kotlin-validation.yml`, `kotlin-lint-checks.yml` and `kotlin-detect-changes.yml`; the value reaches the shell through `env`
+- ktlint gets one `dir/**/*.kt` pattern per folder and resolves `**` itself; it stays non-blocking
+- Contract tests: default frozen at `app/src`, forwarding, no expression in a shell step
+- To release with the next tag; Osprey then passes its modules
+tags: #kotlin #ktlint #inputs
+Ref: https://github.com/TomasGC/Condor/issues/48
+
+---
+
 2026-12-01 - [#28] Correct a failed status by running the commit job again
 - Found on the first real Dependabot pull request: the checks passed on a re-run and the status stayed failed
 - The commit job accepts its own checksums already on the branch, reports checks that already passed without starting

@@ -2,6 +2,11 @@ name: Kotlin / Validation
 
 on:
   workflow_call:
+    inputs:
+      source-dirs:
+        description: "Space-separated source folders: scanned for TODO/FIXME, linted by ktlint, and watched for changes."
+        type: string
+        default: 'app/src'
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -71,9 +76,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check for TODO/FIXME
+        env:
+          SOURCE_DIRS: ${{ inputs.source-dirs }}
         run: |
-          echo "Scanning for TODO/FIXME in app/src..."
-          MATCHES=$(grep -rn --include="*.kt" -E "\b(TODO|FIXME)\b" app/src/ || true)
+          echo "Scanning for TODO/FIXME in $SOURCE_DIRS..."
+          set -f
+          # shellcheck disable=SC2086 # the folders are separated by spaces on purpose
+          MATCHES=$(grep -rn --include="*.kt" -E "\b(TODO|FIXME)\b" $SOURCE_DIRS || true)
           if [ -n "$MATCHES" ]; then
             echo "ERROR: Found TODO/FIXME comments:"
             echo "$MATCHES"
